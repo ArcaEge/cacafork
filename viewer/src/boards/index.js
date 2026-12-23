@@ -3,6 +3,7 @@ import { iconSet } from '../icons.js';
 import { boardPane } from './board.js';
 import { bomTable } from './bom.js';
 import { coloursOf } from './colours.js';
+import { bomEdge } from './edge.js';
 import { plural, toggle } from './parts.js';
 import { sheetPane } from './sheet.js';
 
@@ -159,6 +160,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         if (!bom || !hasBoard || gone) return;
         table.hidden = false;
         list = bomTable(table, design, (parts) => { open('board').then(() => panes.get('board')?.light(parts)); });
+        bomEdge(frame, stage, table);
         onSummary([list.summary, bom.about.revision && `revision ${bom.about.revision}`, bom.about.date].filter(Boolean).join(' · '));
     }
 

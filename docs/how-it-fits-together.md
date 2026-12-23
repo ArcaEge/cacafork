@@ -37,7 +37,7 @@ Every kind of file becomes the shapes that `boards/model.ts` describes, in milli
 
 - `files.js`: which files are boards, and which go together: a KiCad project's sheets, or one board's Gerbers out of several
 - `worker.js`: reads them off the page, and works out what copper joins what
-- `index.js`: the viewer, with `board.js` (the layers), `solid.js` (3D), `sheet.js` (the schematic) and `bom.js` (an interactive BOM's table)
+- `index.js`: the viewer, with `board.js` (the layers), `solid.js` (3D), `sheet.js` (the schematic) and `bom.js` (an interactive BOM's table, with `edge.js` for the edge that resizes it)
 - `render.js`, `compile.js`, `space.js`, `pick.js`: drawing on a canvas, panning, and what is under the pointer
 - `colours.js`: the colours, all CSS variables
 

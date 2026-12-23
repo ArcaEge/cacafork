@@ -1218,6 +1218,7 @@ html.cad-locked { overflow: hidden; }
 
 /* An interactive BOM's parts, in a table under the board. */
 .cad-root .cad-bom {
+    position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
@@ -1227,6 +1228,34 @@ html.cad-locked { overflow: hidden; }
     border-top: 1px solid var(--cad-line);
     background: var(--cad-panel-solid);
     font-size: calc(12 * var(--px));
+}
+.cad-root .cad-bom.is-sized { min-height: 0; max-height: calc(100% - 120px); }
+/* The edge over it, wider to grab than it looks. */
+.cad-root .cad-bom-edge {
+    position: absolute;
+    z-index: 5;
+    top: -6px;
+    right: 0;
+    left: 0;
+    height: 11px;
+    cursor: row-resize;
+    touch-action: none;
+}
+.cad-root .cad-bom-edge::after {
+    content: '';
+    position: absolute;
+    inset: 4px 0;
+    background: var(--cad-pick-line);
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.cad-root .cad-bom-edge:hover::after,
+.cad-root .cad-bom-edge.is-dragging::after,
+.cad-root .cad-bom-edge:focus-visible::after { opacity: 1; }
+.cad-root .cad-bom-edge:focus-visible { outline: 0; }
+@media (pointer: coarse) {
+    .cad-root .cad-bom-edge { top: -14px; height: 22px; }
+    .cad-root .cad-bom-edge::after { inset: 12px 0 8px; }
 }
 .cad-root .cad-bom .cad-board-search { flex: none; width: calc(230 * var(--px)); max-width: calc(100% - 12 * var(--px)); }
 .cad-root .cad-bom-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { fromSide } from '../viewer/src/boards/board.js';
 import { connect } from '../viewer/src/boards/connect.js';
+import { heightFor } from '../viewer/src/boards/edge.js';
 import { boardFiles, boardOf, BOARD_KINDS, isBoardFile } from '../viewer/src/boards/files.js';
 import { readGerber, readIbom, readKiCad } from '../viewer/src/boards/reader.js';
 import { gerbers, ibomPage, kicadProject, oldSchematic, oneSheet } from './boards.js';
@@ -139,5 +141,28 @@ describe('which files are boards', () => {
         assert.equal(of({ 'docs/ibom.html': ibomPage(), 'index.html': '<p>' }), 'ibom.html');
         assert.equal(of({ 'a/a.kicad_pcb': '', 'b/b.kicad_pcb': '' }), null);
         assert.equal(of({ 'readme.md': '' }), null);
+    });
+});
+
+describe('one side of a board', () => {
+    it("shows its own copper and not the other side's, whatever the board was read from", async () => {
+        const boards = [
+            (await readKiCad(await together(kicadProject(), 'blinky.kicad_pcb'))).board,
+            (await readGerber(given(gerbers()))).board,
+            (await readIbom([{ name: 'ibom.html', bytes: bytesOf(ibomPage()) }])).board,
+        ];
+        for (const board of boards) {
+            const shown = (side) => { const on = fromSide(board, side); return board.layers.filter((layer, k) => on[k]).map(({ name }) => name); };
+            assert.ok(shown('top').includes('F.Cu') && shown('top').includes('Edge.Cuts'));
+            assert.ok(shown('bottom').includes('B.Cu') && shown('bottom').includes('Edge.Cuts'));
+            assert.ok(!shown('top').some((name) => name.startsWith('B.')));
+            assert.ok(!shown('bottom').some((name) => name.startsWith('F.')));
+        }
+    });
+});
+
+describe('the edge over a parts list', () => {
+    it('leaves some of the list and some of the board', () => {
+        assert.deepEqual([heightFor(300, 800), heightFor(5, 800), heightFor(2000, 800), heightFor(300, 150)], [300, 80, 680, 80]);
     });
 });

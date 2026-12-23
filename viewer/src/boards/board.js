@@ -13,12 +13,9 @@ import { space } from './space.js';
 
 const DRAWN = new Set(['copper', 'silk', 'edge']);
 
-// The layers to look at from one side: its silkscreen and copper, the outline,
-// and on a board with only two sides the other's copper behind.
-function fromSide(board, side) {
-    const copper = board.layers.filter((layer) => layer.kind === 'copper').length;
-    return board.layers.map((layer) => layer.kind === 'edge' || (layer.kind === 'silk' && layer.side === side)
-        || (layer.kind === 'copper' && (layer.side === side || copper <= 2)));
+// The layers to look at from one side: its silkscreen and copper, and the outline.
+export function fromSide(board, side) {
+    return board.layers.map((layer) => layer.kind === 'edge' || (DRAWN.has(layer.kind) && layer.side === side));
 }
 
 // (A file by itself shows whatever it is.)

@@ -130,6 +130,29 @@ describe('circuit boards', () => {
         await done(page);
     });
 
+    test("an interactive BOM's sides, and the edge over its table", async () => {
+        const page = await visit(file('ibom.html', ibomPage()));
+        const shown = () => page.locator('.cad-board-layer .cad-bulb[aria-pressed="true"]').evaluateAll((all) => all.map((one) => one.title.replace('Hide ', '')));
+        assert.ok((await shown()).includes('Top copper') && !(await shown()).includes('Bottom copper'));
+        await press(page, 'Bottom');
+        assert.ok((await shown()).includes('Bottom copper') && !(await shown()).includes('Top copper'));
+        const [table, edge] = [page.locator('.cad-bom'), page.locator('.cad-bom-edge')];
+        const height = async () => Math.round((await table.boundingBox()).height);
+        const before = await height();
+        const { x, y, width, height: thick } = await edge.boundingBox();
+        await page.mouse.move(x + width / 2, y + thick / 2);
+        await page.mouse.down();
+        await page.mouse.move(x + width / 2, y + thick / 2 - 90, { steps: 4 });
+        await page.mouse.up();
+        assert.ok(Math.abs(await height() - before - 90) <= 1);
+        await edge.press('ArrowDown');
+        assert.ok(Math.abs(await height() - before - 66) <= 1);
+        await picture(page, 'ibom-resized');
+        await edge.dblclick();
+        assert.equal(await height(), before);
+        await done(page);
+    });
+
     test('on a phone, and following a change of theme', async () => {
         const page = await visit(zip('blinky.zip', kicadProject()), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         await picture(page, 'board-phone');
