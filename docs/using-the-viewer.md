@@ -64,6 +64,8 @@ A design from a server can leave some of itself for later. The viewer handles th
 - `loadSketches()`: a Sketches folder that fills in when they come
 - `loadHidden()`: bodies that were hidden when the file was saved, worked out in the background once the design is drawn. They join the list switched off, or are shown if there is nothing else to see. unc gives Fusion designs this
 
+A component with `off: true` was hidden when the file was saved. It starts switched off, unless nothing else would be left to see.
+
 atlantis's Onshape plugin does the first two.
 
 ## Several files

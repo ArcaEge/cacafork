@@ -20,3 +20,18 @@ export function componentSwitch(group, holder = null) {
     own.spread();
     return own;
 }
+
+// Which components start switched off: the ones that were hidden when the file
+// was saved, unless that would leave nothing to see.
+export function startsOff(components) {
+    const hidden = (component) => {
+        const seen = new Set();
+        for (let one = component; one && !seen.has(one); one = one.parent === null || one.parent === undefined ? null : components[one.parent]) {
+            if (one.off) return true;
+            seen.add(one);
+        }
+        return false;
+    };
+    const some = components.some((component) => component.bodies.length && !hidden(component));
+    return components.map((component) => some && Boolean(component.off));
+}
