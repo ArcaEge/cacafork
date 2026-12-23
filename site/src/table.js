@@ -67,8 +67,9 @@ const strong = (text) => {
 const some = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '');
 
 // What the LCSC parts with no cost in the file come to at LCSC's prices, filled
-// in once they are here, or null for a table with none.
-function lcscLine(data, cost) {
+// in once they are here, or null for a table with none. `mark` is then given what
+// to say of the parts there are too few of: rows' numbers to { column, text }.
+function lcscLine(data, cost, mark) {
     const rows = lcscRows(data, data.row(0)).filter(({ row }) => !cost?.costed.has(row));
     if (!rows.length) return null;
     const line = make('p', 'csv-cost csv-lcsc');
@@ -84,7 +85,7 @@ function lcscLine(data, cost) {
             line.textContent = `This site can't look up LCSC's prices, for ${plural(all, 'part')}${which}.`;
             return;
         }
-        const { order, used, priced, without } = orderOf(rows, prices);
+        const { order, used, priced, without, short } = orderOf(rows, prices);
         if (!priced) {
             line.textContent = `No prices came back from LCSC for ${plural(all, 'part')}${which}.`;
             return;
@@ -94,6 +95,12 @@ function lcscLine(data, cost) {
         line.replaceChildren(strong(dollars(order)), ` at LCSC for ${those}, with its minimum quantities. Just the quantities listed come to ${dollars(used)}.`);
         // Only dollars add up with dollars.
         if (cost && /^(?:US)?\$$|^USD$/.test(cost.symbol)) line.append(' With the costs in the file, that makes ', strong(dollars(cost.total + order)), '.');
+        const left = [...short.values()];
+        const out = left.filter((stock) => !stock).length;
+        const low = left.length - out;
+        const are = (many) => `${many} ${many === 1 ? 'is' : 'are'}`;
+        if (left.length) line.append(` Of those, ${[out && `${are(out)} out of stock`, low && `${are(low)} low on stock`].filter(Boolean).join(' and ')}.`);
+        mark(new Map(rows.filter(({ part }) => short.has(part)).map(({ row, column, part }) => [row, { column, text: short.get(part) ? `Only ${short.get(part).toLocaleString()} left` : 'Out of stock' }])));
         if (without.length) line.append(` No price for ${some(without)}.`);
         line.append(' Prices are before shipping and tax.');
     });
@@ -127,7 +134,8 @@ export async function table(text, name, separator = null) {
         column.style.width = `calc(${width}ch + 25px)`;
         return column;
     }));
-    sheet.style.width = `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * 25}px)`;
+    const wide = () => `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * 25}px)`;
+    sheet.style.width = wide();
     const head = make('thead');
     const body = make('tbody');
     sheet.append(sizes, head, body);
@@ -141,9 +149,10 @@ export async function table(text, name, separator = null) {
     close.type = 'button';
     close.textContent = 'Close';
     reading.append(words, close);
+    let marks = new Map();
     if (header) {
         const cost = costOf(data, data.row(0));
-        box.append(...[costLine(cost), lcscLine(data, cost)].filter(Boolean));
+        box.append(...[costLine(cost), lcscLine(data, cost, (found) => { marks = found; showMarks(); })].filter(Boolean));
     }
     box.append(scroll, reading);
     let picked = null;
@@ -166,7 +175,27 @@ export async function table(text, name, separator = null) {
             if (picked?.at === at && picked.column === k) cell.classList.add('is-picked');
             return cell;
         }));
+        markRow(row, at);
         return row;
+    }
+    // The words are drawn by the styles, so that copying a row gives the file's.
+    function markRow(row, at) {
+        const mark = marks.get(at);
+        if (!mark) return;
+        row.classList.add('is-short');
+        const cell = row.children[mark.column + 1];
+        if (cell) cell.dataset.stock = mark.text;
+    }
+    // Marks what is drawn, with room made for the words.
+    function showMarks() {
+        const room = new Map();
+        for (const { column, text } of marks.values()) if (column < columns.length) room.set(column, Math.max(room.get(column) ?? 0, text.length + 3));
+        for (const [column, more] of room) {
+            widths[column + 1] += more;
+            sizes.children[column + 1].style.width = `calc(${widths[column + 1]}ch + 25px)`;
+        }
+        sheet.style.width = wide();
+        for (const [at, row] of drawn) markRow(row, at + above);
     }
     if (header) head.append(rowOf(0));
 

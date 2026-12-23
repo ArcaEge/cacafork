@@ -12,13 +12,15 @@ How many is the quantity column, or how many references the row has.
 
 LCSC sells most parts from a smallest order up, in steps, and for less apiece the more there are. The first amount is for an order that follows those rules. The second is only the quantities listed, at the same prices. Both are in US dollars, before shipping and tax. Parts with no price are counted and named.
 
+A row is marked "Out of stock" when LCSC has none of its part, or "Only 30 left" when it has fewer than the order needs. The line above says how many parts that is. They stay in the total. Rows with a cost in the file aren't looked up, so they aren't marked.
+
 ## Where the prices come from
 
 LCSC doesn't let other sites' pages ask it, so the page asks caca's own server for `GET /lcsc?parts=C96446,C14663`, and that asks LCSC. A static host has no server, and the page says so there.
 
-The server reads the same address that LCSC's own product pages do, `wmsc.lcsc.com/ftps/wm/product/detail`. It isn't documented and could change. LCSC has an [API for customers](https://www.lcsc.com/docs/index.html), but its terms don't allow showing what it gives to anyone else, so a site for everyone can't use it.
+The server reads the same address that LCSC's own product pages do, `wmsc.lcsc.com/ftps/wm/product/detail`. It isn't documented and could change. Of the answer, only the prices, the smallest order, its steps and how many are in stock are used. LCSC has an [API for customers](https://www.lcsc.com/docs/index.html), but its terms don't allow showing what it gives to anyone else, so a site for everyone can't use it.
 
-**Only part numbers are sent.** Not the file, its name, the quantities or who is asking. The server keeps prices in memory for an hour, and the page for as long as it is open.
+**Only part numbers are sent.** Not the file, its name, the quantities or who is asking. The server keeps prices and stock in memory for an hour, and the page for as long as it is open.
 
 **LCSC is asked for little.** Each part once an hour, 4 at a time, 200 a minute for everyone and 120 for one visitor. The page waits when that is reached.
 

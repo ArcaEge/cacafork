@@ -51,7 +51,7 @@ before(async () => {
     // Stands in for LCSC, which has no C404.
     const lcsc = createLcsc({ fetch: async (address) => {
         const part = new URL(address).searchParams.get('productCode');
-        return Response.json({ code: 200, result: part === 'C404' ? null : { productCode: part, minBuyNumber: 20, split: 20, productPriceList: [{ ladder: 20, usdPrice: 0.05 }] } });
+        return Response.json({ code: 200, result: part === 'C404' ? null : { productCode: part, stockNumber: part === 'C1525' ? 0 : 30, minBuyNumber: 20, split: 20, productPriceList: [{ ladder: 20, usdPrice: 0.05 }] } });
     } });
     server = await createServer({ lcsc, proxy: createProxy({ isPublic: (address) => address === '127.0.0.1', ports: [String(filesPort)] }) });
     home = `http://127.0.0.1:${await listen(server)}/`;
@@ -275,9 +275,10 @@ describe('opening files', () => {
 
     test('LCSC parts with no cost are looked up', async () => {
         const page = await visit();
-        await page.setInputFiles('#files', file('bom.csv', 'Reference,Qty,Supplier Part\n"C1,C2",2,C96446\nR1,1,C404\n'));
+        await page.setInputFiles('#files', file('bom.csv', 'Reference,Qty,Supplier Part\n"C1,C2",2,C96446\nR1,1,C404\nC3,1,C1525\nC4,40,C1526\n'));
         await page.locator('.csv-lcsc strong').waitFor();
-        assert.equal(await page.locator('.csv-lcsc').textContent(), 'US$1.00 at LCSC for 1 of 2 parts, with its minimum quantities. Just the quantities listed come to US$0.10. No price for C404. Prices are before shipping and tax.');
+        assert.equal(await page.locator('.csv-lcsc').textContent(), 'US$4.00 at LCSC for 3 of 4 parts, with its minimum quantities. Just the quantities listed come to US$2.15. Of those, 1 is out of stock and 1 is low on stock. No price for C404. Prices are before shipping and tax.');
+        assert.deepEqual(await page.locator('.csv .is-short [data-stock]').evaluateAll((cells) => cells.map((cell) => [cell.textContent, cell.dataset.stock])), [['C1525', 'Out of stock'], ['C1526', 'Only 30 left']]);
         await picture(page, 'csv-lcsc');
         await page.context().close();
     });

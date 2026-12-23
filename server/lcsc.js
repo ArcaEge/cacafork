@@ -28,8 +28,8 @@ export const PART = /^C[1-9]\d{0,11}$/;
 // LCSC doesn't want to be asked, or not now.
 class TurnedAway extends Error {}
 
-// A part's prices out of LCSC's answer: { min, step, prices: [[from, each]] },
-// in US dollars, null when it sells no such part, or undefined when the answer
+// A part's prices out of LCSC's answer: { min, step, stock, prices: [[from, each]] },
+// in US dollars, with `stock` null when it doesn't say, or null when it sells no such part, or undefined when the answer
 // isn't one.
 export function pricesIn(answer, part) {
     if (answer?.code !== 200) return undefined;
@@ -41,7 +41,10 @@ export function pricesIn(answer, part) {
         .map(({ ladder, usdPrice }) => [Number(ladder), Number(usdPrice)])
         .filter(([from, each]) => from > 0 && each > 0 && Number.isFinite(from) && Number.isFinite(each))
         .sort((a, b) => a[0] - b[0]);
-    return prices.length ? { min: whole(result.minBuyNumber), step: whole(result.split), prices } : null;
+    // None of LCSC's own isn't none at all when another seller has some there.
+    const { stockNumber } = result;
+    const stock = Number.isInteger(stockNumber) && stockNumber >= 0 && !(stockNumber === 0 && result.hasThirdPartyStock) ? stockNumber : null;
+    return prices.length ? { min: whole(result.minBuyNumber), step: whole(result.split), stock, prices } : null;
 }
 
 // Makes the handler: lcsc(request, response, visitor), as createProxy does.

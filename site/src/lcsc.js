@@ -28,8 +28,9 @@ function countOf(text) {
     return count || 1;
 }
 
-// The rows of a table read by csv.js that are LCSC parts, as { row, part, need },
-// where `need` is how many: its quantity, or how many references it has.
+// The rows of a table read by csv.js that are LCSC parts, as { row, column, part,
+// need }: where the part is named, and how many are needed, which is the row's
+// quantity or how many references it has.
 export function lcscRows(table, names) {
     if (table.count < 2 || table.count > MOST) return [];
     const words = names.map(plain);
@@ -54,41 +55,46 @@ export function lcscRows(table, names) {
     rows.forEach((cells, k) => {
         const seller = supplier < 0 ? '' : cell(cells, supplier);
         const elsewhere = seller && !/lcsc|jlc/i.test(seller);
-        const link = cells.map((text) => text.match(LINK) || text.match(SAID)).find(Boolean);
+        const links = cells.map((text) => text.match(LINK) || text.match(SAID));
+        const link = links.find(Boolean);
         const bare = columns.find(({ least, column }) => {
             const text = cell(cells, column);
             return NUMBER.test(text) && text.length > least && !(elsewhere && least > 1);
         });
-        const part = link?.[1] ?? (bare && cell(cells, bare.column));
+        const number = bare && cell(cells, bare.column).toUpperCase();
+        const part = link?.[1].toUpperCase() ?? number;
         if (!part) return;
+        const column = part === number ? bare.column : links.indexOf(link);
         const said = quantity < 0 ? null : amountIn(cell(cells, quantity));
         const need = said ?? (references < 0 ? 1 : countOf(cell(cells, references)));
         // None of it is wanted.
-        if (need > 0) found.push({ row: k + 1, part: part.toUpperCase(), need });
+        if (need > 0) found.push({ row: k + 1, column, part, need });
     });
     return found;
 }
 
 // What ordering them comes to. LCSC sells each part from a smallest order up, in
 // steps, for less apiece the more there are, so rows of the same part are one
-// order. Gives { order, used, priced, without }: dollars for the whole order,
-// and for only the parts needed out of it, how many parts have a price, and
-// which don't.
+// order. Gives { order, used, priced, without, short }: dollars for the whole order,
+// and for only the parts needed out of it, how many parts have a price, which
+// don't, and how many are left of those there are too few of to order.
 export function orderOf(rows, prices) {
     const needs = new Map();
     for (const { part, need } of rows) needs.set(part, (needs.get(part) ?? 0) + need);
     let order = 0;
     let used = 0;
     const without = [];
+    const short = new Map();
     for (const [part, need] of needs) {
         const at = prices.get(part);
         if (!at) { without.push(part); continue; }
         const count = Math.max(at.min, Math.ceil(need / at.step) * at.step);
         const each = (at.prices.findLast(([from]) => from <= count) ?? at.prices[0])[1];
+        if (typeof at.stock === 'number' && at.stock < count) short.set(part, at.stock);
         order += count * each;
         used += need * each;
     }
-    return { order, used, priced: needs.size - without.length, without };
+    return { order, used, priced: needs.size - without.length, without, short };
 }
 
 // What has been looked up since the page was opened: a part's prices, or null
