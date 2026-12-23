@@ -25,6 +25,8 @@ node test/hosts.js      # opens real repos on real git sites; or run Hosts in th
 
 GitHub only builds what is pushed and runs no tests, so run them before every push.
 
+Commits have Arca as author and committer (`git log --author=Arca -1` shows the name and address to use), and Claude as co-author, with a `Co-Authored-By` line at the end of the message.
+
 ## Rules
 
 - **The viewer knows nothing about its page.** It works inside the element it is given, takes words and icons as options and colours as CSS variables, and never fetches anything itself.
