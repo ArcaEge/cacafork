@@ -6,10 +6,10 @@ import { move } from './view.js';
 export { leveller } from './view.js';
 
 // A 3Dconnexion SpaceMouse moves the 3D view, if there is one. Nothing shows
-// that it can: there is no button and nothing to set, and only ways that never
-// make the browser ask for permission are used. Those are the browser's list of
-// gamepads (gamepad.js), and 3Dconnexion's driver (driver.js) where a page may
-// reach it without a question.
+// that it can: there is no button and nothing to set. The ways are the browser's
+// list of gamepads (gamepad.js), which never makes it ask for permission, and
+// 3Dconnexion's driver (driver.js) on a Mac, where the driver keeps the device
+// to itself. Chromium asks someone once before a page may reach that.
 //
 // All the viewers on a page share one, and it moves the one last pointed at.
 
@@ -19,22 +19,30 @@ const QUIET = 150;
 // How often to look at a cap that rests: about as often as it is read. One that
 // moves is looked at every frame.
 const RESTING = 16;
-// How long to look for the driver: a Mac without it never says so.
+// How long to look for the driver: a Mac without it never says so. Where the
+// browser may be asking about it, there has to be time to answer.
 const LOOK = 5000;
+const ASKED = 120000;
 
-// Whether a page may reach the driver with nothing asked. Chrome and Firefox
-// ask first, whether or not there is one, so there it is only for people who
-// have already allowed it. Safari doesn't ask. Any other that can't tell might.
-export async function mayReachDriver({ userAgentData, platform = '', maxTouchPoints = 0, vendor = '', permissions } = {}) {
+// Whether a page may reach the driver: 'yes', 'no', or 'ask' where the browser
+// may put it to someone first. Only Chromium on a Mac may: it has no other way
+// there, while Firefox asks everyone, driver or not, and Safari never asks.
+export async function driverAccess({ userAgentData, platform = '', maxTouchPoints = 0, vendor = '', permissions } = {}) {
     const system = userAgentData?.platform || platform;
     const mac = /^mac/i.test(system) && !(maxTouchPoints > 1); // an iPad says it is one
     // On Windows, Chrome and the like list it as a gamepad whether the driver
     // is there or not.
-    if (!mac && (userAgentData || !/^win/i.test(system))) return false;
+    if (!mac && (userAgentData || !/^win/i.test(system))) return 'no';
+    const chromium = Boolean(mac && userAgentData);
     try {
-        return (await permissions.query({ name: 'loopback-network' })).state === 'granted';
+        const { state } = await permissions.query({ name: 'loopback-network' });
+        if (state === 'granted') return 'yes';
+        return state === 'prompt' && chromium ? 'ask' : 'no';
     } catch {
-        return mac && !userAgentData && /^Apple/.test(vendor);
+        // One that doesn't know the name: a Chromium from before 145 may still
+        // ask, under an older name that some of them crash on being asked about.
+        if (chromium) return 'ask';
+        return mac && /^Apple/.test(vendor) ? 'yes' : 'no';
     }
 }
 
@@ -42,7 +50,7 @@ export async function mayReachDriver({ userAgentData, platform = '', maxTouchPoi
 export function createSpaceMouse(page = globalThis) {
     const { document, navigator } = page;
     const views = [];
-    let [link, looking, lost] = [null, false, false];
+    let [link, looking, lost, asked] = [null, false, false, false];
     let [frame, timer, last, moves, fitting, quietUntil] = [0, 0, 0, false, false, 0];
 
     // The view to move: not while another program is in front, as the cap is
@@ -100,8 +108,11 @@ export function createSpaceMouse(page = globalThis) {
         const limit = new AbortController();
         let [made, giveUp] = [null, 0];
         try {
-            if (!await mayReachDriver(navigator)) return;
-            giveUp = page.setTimeout(() => limit.abort(new Error('timeout')), LOOK);
+            const access = await driverAccess(navigator);
+            // Someone who has waved the question away isn't asked again here.
+            if (access === 'no' || (access === 'ask' && asked)) return;
+            asked = access === 'ask';
+            giveUp = page.setTimeout(() => limit.abort(new Error('timeout')), asked ? ASKED : LOOK);
             made = await connect({
                 view: current,
                 onMove: moving,
@@ -109,7 +120,7 @@ export function createSpaceMouse(page = globalThis) {
                 signal: limit.signal,
                 page,
             });
-            [link, lost] = [made, false];
+            [link, lost, asked] = [made, false, false];
             wake();
         } catch {
             // There is none, and nothing to say about it.

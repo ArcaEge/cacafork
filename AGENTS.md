@@ -29,7 +29,7 @@ Commits have Arca as author and committer (`git log --author=Arca -1` shows the 
 
 ## Rules
 
-- **The viewer knows nothing about its page.** It works inside the element it is given, takes words and icons as options and colours as CSS variables, and never fetches anything itself, but for 3Dconnexion's driver on the same computer, and that only where the browser won't ask about it.
+- **The viewer knows nothing about its page.** It works inside the element it is given, takes words and icons as options and colours as CSS variables, and never fetches anything itself, but for 3Dconnexion's driver on the same computer, and that only where the browser won't ask about it, or is Chromium on a Mac.
 - **What `viewer/src/index.js` exports is used by atlantis**, which takes the newest version at each build. Don't change or remove an option without a new major version.
 - **Icons and markup are fixed text.** Anything from a file goes in with `textContent`.
 - **The proxy fetches what strangers ask for.** Read `docs/proxy.md` before touching it, and keep a test for every case it refuses.

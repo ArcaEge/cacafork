@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { connect } from '../viewer/src/spacemouse/driver.js';
 import { follower, FOLLOW, speedsOf, SPEEDS } from '../viewer/src/spacemouse/feel.js';
 import { isSpaceMouse } from '../viewer/src/spacemouse/gamepad.js';
-import { createSpaceMouse, mayReachDriver } from '../viewer/src/spacemouse/index.js';
+import { createSpaceMouse, driverAccess } from '../viewer/src/spacemouse/index.js';
 import { heightOf, leveller, move } from '../viewer/src/spacemouse/view.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
@@ -231,23 +231,28 @@ for (const up of [[0, 1, 0], [0, 0, 1]]) {
     });
 }
 
-test('looks for the driver only where the browser asks nobody anything', async () => {
+test('looks for the driver where nobody is asked, and in Chromium on a Mac', async () => {
     const permissions = (state) => ({ query: async ({ name }) => { assert.equal(name, 'loopback-network'); return { state }; } });
     const unknown = { query: async () => { throw new TypeError('no such permission'); } };
     const safari = { platform: 'MacIntel', vendor: 'Apple Computer, Inc.', permissions: unknown };
     const firefox = { platform: 'Win32', vendor: '' };
     const chrome = { platform: 'MacIntel', userAgentData: { platform: 'macOS' }, vendor: 'Google Inc.' };
-    assert.equal(await mayReachDriver(safari), true);
-    assert.equal(await mayReachDriver({ ...safari, maxTouchPoints: 5 }), false); // an iPad
-    for (const browser of [firefox, { ...firefox, platform: 'MacIntel' }, chrome]) {
-        for (const state of ['prompt', 'denied']) assert.equal(await mayReachDriver({ ...browser, permissions: permissions(state) }), false);
-        assert.equal(await mayReachDriver({ ...browser, permissions: unknown }), false);
-        assert.equal(await mayReachDriver(browser), false);
-        assert.equal(await mayReachDriver({ ...browser, permissions: permissions('granted') }), true);
+    assert.equal(await driverAccess(safari), 'yes');
+    assert.equal(await driverAccess({ ...safari, maxTouchPoints: 5 }), 'no'); // an iPad
+    for (const browser of [firefox, { ...firefox, platform: 'MacIntel' }]) {
+        for (const state of ['prompt', 'denied']) assert.equal(await driverAccess({ ...browser, permissions: permissions(state) }), 'no');
+        assert.equal(await driverAccess({ ...browser, permissions: unknown }), 'no');
+        assert.equal(await driverAccess(browser), 'no');
+        assert.equal(await driverAccess({ ...browser, permissions: permissions('granted') }), 'yes');
     }
+    for (const [state, access] of [['prompt', 'ask'], ['denied', 'no'], ['granted', 'yes']]) assert.equal(await driverAccess({ ...chrome, permissions: permissions(state) }), access);
+    // One from before the permission had this name, or a fork without it.
+    assert.equal(await driverAccess({ ...chrome, permissions: unknown }), 'ask');
     // Neither needs it: one lists the device, and the other has no driver.
-    assert.equal(await mayReachDriver({ userAgentData: { platform: 'Windows' }, permissions: permissions('granted') }), false);
-    assert.equal(await mayReachDriver({ platform: 'Linux x86_64', permissions: permissions('granted') }), false);
+    for (const state of ['prompt', 'granted']) {
+        assert.equal(await driverAccess({ userAgentData: { platform: 'Windows' }, permissions: permissions(state) }), 'no');
+        assert.equal(await driverAccess({ platform: 'Linux x86_64', permissions: permissions(state) }), 'no');
+    }
 });
 
 // ---- 3Dconnexion's driver ----
@@ -598,4 +603,45 @@ test('no driver there is not worth a word', async (t) => {
     assert.equal(looked, 1);
     assert.equal(page.timers.size, 0);
     assert.ok(warned.every(({ mock }) => mock.callCount() === 0));
+});
+
+test('Chromium on a Mac is given time to ask, once, and a no is taken', async () => {
+    const chrome = (state) => ({ platform: 'MacIntel', userAgentData: { platform: 'macOS' }, permissions: { query: async () => ({ state: state.now }) } });
+    const state = { now: 'prompt' };
+    const { page, mouse, gone } = browser({ driver: true, ...chrome(state) });
+    const waits = [];
+    const later = page.setTimeout;
+    page.setTimeout = (step, ms) => { waits.push(ms); return later(step, ms); };
+    let [asked, answer] = [0, null];
+    const reach = page.fetch;
+    page.fetch = (...rest) => { asked += 1; return new Promise((resolve, reject) => { answer = (yes) => (yes ? resolve(reach(...rest)) : reject(new TypeError('Failed to fetch'))); }); };
+    assert.equal(asked, 0); // not before there is a view
+    mouse.attach(viewOf(), gone.signal);
+    await wait(5);
+    assert.equal(asked, 1);
+    assert.ok(waits.includes(120000));
+    // Waved away: the next view, and coming back to the page, don't ask again.
+    answer(false);
+    await wait(5);
+    mouse.attach(viewOf(), gone.signal);
+    page.dispatchEvent(new Event('focus'));
+    await wait(5);
+    assert.equal(asked, 1);
+    // Allowed since, in the browser's settings.
+    state.now = 'granted';
+    mouse.attach(viewOf(), gone.signal);
+    await wait(5);
+    assert.equal(asked, 2);
+    const before = FakeDriver.last;
+    answer(true);
+    await wait(20);
+    assert.notEqual(FakeDriver.last, before);
+    assert.ok(FakeDriver.last.updates().some(({ focus }) => focus === true));
+    gone.abort();
+    FakeDriver.last.close();
+
+    const refused = browser(chrome({ now: 'denied' })); // fails if it looks
+    refused.mouse.attach(viewOf(), refused.gone.signal);
+    await wait(5);
+    refused.gone.abort();
 });
