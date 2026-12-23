@@ -92,6 +92,25 @@ html.cad-locked { overflow: hidden; }
     font-size: calc(12 * var(--px));
 }
 
+/* Its scrollbar: a slim rounded bar with nothing behind it, brighter when the
+   pointer is over the list. Firefox has only the width and the colours. */
+.cad-root .cad-browser { --cad-thumb: var(--cad-line); }
+.cad-root .cad-browser:hover,
+.cad-root .cad-browser:focus-within { --cad-thumb: var(--cad-ink-3); }
+@supports (-moz-appearance: none) or (not selector(::-webkit-scrollbar)) {
+    .cad-root .cad-browser { scrollbar-width: thin; scrollbar-color: var(--cad-thumb) transparent; }
+}
+.cad-root .cad-browser::-webkit-scrollbar { width: calc(10 * var(--px)); }
+.cad-root .cad-browser::-webkit-scrollbar-track { background: none; }
+.cad-root .cad-browser::-webkit-scrollbar-thumb {
+    min-height: calc(28 * var(--px));
+    border: calc(3 * var(--px)) solid transparent;
+    border-radius: calc(5 * var(--px));
+    background: var(--cad-thumb) padding-box;
+}
+.cad-root .cad-browser::-webkit-scrollbar-thumb:hover,
+.cad-root .cad-browser::-webkit-scrollbar-thumb:active { background-color: var(--cad-ink-2); }
+
 /* The title stays put while a long list scrolls under it. */
 .cad-root .cad-pane-title {
     position: sticky;
@@ -1172,7 +1191,10 @@ html.cad-locked { overflow: hidden; }
     font: inherit;
 }
 .cad-root .cad-board-search::placeholder { color: var(--cad-ink-3); opacity: 1; }
-@media (pointer: coarse) { .cad-root .cad-board-search { font-size: 16px; } }
+@media (pointer: coarse) {
+    .cad-root .cad-board-search { font-size: 16px; }
+    .cad-root .cad-bom .cad-board-search { font-size: 17.6px; }
+}
 
 /* A row that is a button from end to end, or a part of one that is. */
 .cad-root button.cad-board-row {
@@ -1216,8 +1238,10 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-board-choices { padding: calc(8 * var(--px)) calc(8 * var(--px)) 0; }
 .cad-root .cad-board-choice > span { display: block; margin-bottom: calc(3 * var(--px)); color: var(--cad-ink-2); }
 
-/* An interactive BOM's parts, in a table under the board. */
+/* An interactive BOM's parts, in a table under the board. All of it is a tenth
+   bigger than the rest, as if zoomed in. */
 .cad-root .cad-bom {
+    --px: calc(1.1px * var(--cad-scale, 1));
     position: relative;
     display: flex;
     flex: none;

@@ -75,26 +75,26 @@ export function lcscRows(table, names) {
 
 // What ordering them comes to. LCSC sells each part from a smallest order up, in
 // steps, for less apiece the more there are, so rows of the same part are one
-// order. Gives { order, used, priced, without, short }: dollars for the whole order,
-// and for only the parts needed out of it, how many parts have a price, which
-// don't, and how many are left of those there are too few of to order.
+// order. Gives { order, used, parts, without }: dollars for the whole order, and
+// for only the parts needed out of it, each priced part's { each, order, left },
+// and the parts with no price. `left` is null unless there are too few to order.
 export function orderOf(rows, prices) {
     const needs = new Map();
     for (const { part, need } of rows) needs.set(part, (needs.get(part) ?? 0) + need);
     let order = 0;
     let used = 0;
     const without = [];
-    const short = new Map();
+    const parts = new Map();
     for (const [part, need] of needs) {
         const at = prices.get(part);
         if (!at) { without.push(part); continue; }
         const count = Math.max(at.min, Math.ceil(need / at.step) * at.step);
         const each = (at.prices.findLast(([from]) => from <= count) ?? at.prices[0])[1];
-        if (typeof at.stock === 'number' && at.stock < count) short.set(part, at.stock);
+        parts.set(part, { each, order: count * each, left: typeof at.stock === 'number' && at.stock < count ? at.stock : null });
         order += count * each;
         used += need * each;
     }
-    return { order, used, priced: needs.size - without.length, without, short };
+    return { order, used, parts, without };
 }
 
 // What has been looked up since the page was opened: a part's prices, or null

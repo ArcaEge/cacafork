@@ -6,7 +6,7 @@ import { el } from '../dom.js';
 const KEY = 'caca-bom-height';
 const STEP = 24;
 // What is always left of the table, and of the board over it.
-const LEAST = 80;
+const LEAST = 88;
 const ABOVE = 120;
 
 /** How tall the table can be, in a viewer this tall, for a pointer that asks for `to`. */

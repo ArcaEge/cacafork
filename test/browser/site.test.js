@@ -278,7 +278,18 @@ describe('opening files', () => {
         await page.setInputFiles('#files', file('bom.csv', 'Reference,Qty,Supplier Part\n"C1,C2",2,C96446\nR1,1,C404\nC3,1,C1525\nC4,40,C1526\n'));
         await page.locator('.csv-lcsc strong').waitFor();
         assert.equal(await page.locator('.csv-lcsc').textContent(), 'US$4.00 at LCSC for 3 of 4 parts, with its minimum quantities. Just the quantities listed come to US$2.15. Of those, 1 is out of stock and 1 is low on stock. No price for C404. Prices are before shipping and tax.');
-        assert.deepEqual(await page.locator('.csv .is-short [data-stock]').evaluateAll((cells) => cells.map((cell) => [cell.textContent, cell.dataset.stock])), [['C1525', 'Out of stock'], ['C1526', 'Only 30 left']]);
+        // Beside each part, lined up, and no part of the cell's own text.
+        const cells = await page.locator('.csv .has-side').evaluateAll((all) => all.map((cell) => [cell.textContent, ...[...cell.querySelectorAll('[data-says]')].map((slot) => slot.dataset.says)]));
+        assert.deepEqual(cells, [
+            ['Supplier Part', 'LCSC each', 'To order', ''],
+            ['C96446', '$0.0500', '$1.00', ''],
+            ['C404', 'No price', '', ''],
+            ['C1525', '$0.0500', '$1.00', 'Out of stock'],
+            ['C1526', '$0.0500', '$2.00', 'Only 30 left'],
+        ]);
+        const edges = await page.locator('.csv .csv-order').evaluateAll((all) => all.map((slot) => slot.getBoundingClientRect().right));
+        assert.ok(Math.max(...edges) - Math.min(...edges) < 1);
+        assert.equal(await page.locator('.csv .is-short').count(), 2);
         await picture(page, 'csv-lcsc');
         await page.context().close();
     });
@@ -332,7 +343,7 @@ describe('opening files', () => {
             return { box: at('.csv-scroll'), corner: at('.csv thead .csv-number'), name: at('.csv thead th:nth-child(2)') };
         });
         const before = await place();
-        await page.locator('.csv-scroll').evaluate((box) => { box.scrollTop = 28 * 30_000; box.scrollLeft = 300; });
+        await page.locator('.csv-scroll').evaluate((box) => { box.scrollTop = 31 * 30_000; box.scrollLeft = 300; });
         await page.locator('.csv tbody td').getByText('row 30001', { exact: true }).waitFor();
         const after = await place();
         assert.deepEqual(after.corner, before.corner);

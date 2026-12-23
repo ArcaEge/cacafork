@@ -60,5 +60,26 @@ export function treeEntries(icons) {
         return node;
     }
 
-    return { entry, setLeaf };
+    // Shows a row that may be folded away or scrolled out of sight: opens what it
+    // is in, and scrolls the list, never the page, to put it in the middle.
+    function reveal(row) {
+        for (let node = row.closest('.cad-node').parentElement.closest('.cad-node'); node; node = node.parentElement.closest('.cad-node')) {
+            if (!node.classList.contains('is-open')) node.querySelector('.cad-caret').click();
+        }
+        const pane = row.closest('.cad-browser');
+        // Folded up itself, it is left so.
+        if (!pane?.querySelector('details').open) return;
+        // The title and the line about several selected cover its ends.
+        const { top, bottom } = pane.getBoundingClientRect();
+        const from = top + pane.querySelector('.cad-pane-title').offsetHeight;
+        const to = bottom - (pane.querySelector('.cad-chosen:not([hidden])')?.offsetHeight || 0);
+        const place = row.getBoundingClientRect();
+        if (place.top >= from && place.bottom <= to) return;
+        pane.scrollTo({
+            top: pane.scrollTop + (place.top + place.bottom) / 2 - (from + to) / 2,
+            behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
+    }
+
+    return { entry, setLeaf, reveal };
 }

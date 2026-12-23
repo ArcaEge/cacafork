@@ -14,8 +14,13 @@ const FEW = 10_000;
 // A cell shows the start of a longer text. Picking it shows this much.
 const CELL = 500;
 const WHOLE_CELL = 100_000;
+// A cell's padding on both sides, and the line after it, as style.css has them.
+const EDGES = 2 * 13.2 + 1;
 // How tall the view is taken to be until it is in the page.
 const VIEW = 800;
+
+// What is over the prices beside LCSC's parts.
+const LABELS = { each: 'LCSC each', order: 'To order', stock: '' };
 
 function make(tag, className) {
     const node = document.createElement(tag);
@@ -68,7 +73,7 @@ const some = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ` and ${
 
 // What the LCSC parts with no cost in the file come to at LCSC's prices, filled
 // in once they are here, or null for a table with none. `mark` is then given what
-// to say of the parts there are too few of: rows' numbers to { column, text }.
+// to say beside each part: rows' numbers to { column, each, order, stock }.
 function lcscLine(data, cost, mark) {
     const rows = lcscRows(data, data.row(0)).filter(({ row }) => !cost?.costed.has(row));
     if (!rows.length) return null;
@@ -85,22 +90,34 @@ function lcscLine(data, cost, mark) {
             line.textContent = `This site can't look up LCSC's prices, for ${plural(all, 'part')}${which}.`;
             return;
         }
-        const { order, used, priced, without, short } = orderOf(rows, prices);
-        if (!priced) {
+        const { order, used, parts, without } = orderOf(rows, prices);
+        if (!parts.size) {
             line.textContent = `No prices came back from LCSC for ${plural(all, 'part')}${which}.`;
             return;
         }
         const dollars = (value) => money(value, 'US$');
-        const those = `${without.length ? `${priced} of ` : ''}${plural(all, 'part')}${which}`;
+        const those = `${without.length ? `${parts.size} of ` : ''}${plural(all, 'part')}${which}`;
         line.replaceChildren(strong(dollars(order)), ` at LCSC for ${those}, with its minimum quantities. Just the quantities listed come to ${dollars(used)}.`);
         // Only dollars add up with dollars.
         if (cost && /^(?:US)?\$$|^USD$/.test(cost.symbol)) line.append(' With the costs in the file, that makes ', strong(dollars(cost.total + order)), '.');
-        const left = [...short.values()];
+        const left = [...parts.values()].map((part) => part.left).filter((stock) => stock !== null);
         const out = left.filter((stock) => !stock).length;
         const low = left.length - out;
         const are = (many) => `${many} ${many === 1 ? 'is' : 'are'}`;
         if (left.length) line.append(` Of those, ${[out && `${are(out)} out of stock`, low && `${are(low)} low on stock`].filter(Boolean).join(' and ')}.`);
-        mark(new Map(rows.filter(({ part }) => short.has(part)).map(({ row, column, part }) => [row, { column, text: short.get(part) ? `Only ${short.get(part).toLocaleString()} left` : 'Out of stock' }])));
+        // A part in several rows is one order, so only the first has its cost.
+        const first = new Map();
+        mark(new Map(rows.map(({ row, column, part }) => {
+            const at = parts.get(part);
+            if (!at) return [row, { column, each: 'No price', order: '', stock: '' }];
+            if (!first.has(part)) first.set(part, row);
+            return [row, {
+                column,
+                each: `$${at.each.toLocaleString('en', { minimumFractionDigits: 4, maximumFractionDigits: 6 })}`,
+                order: first.get(part) === row ? money(at.order, '$') : `in row ${first.get(part)}`,
+                stock: at.left === null ? '' : at.left ? `Only ${at.left.toLocaleString()} left` : 'Out of stock',
+            }];
+        })));
         if (without.length) line.append(` No price for ${some(without)}.`);
         line.append(' Prices are before shipping and tax.');
     });
@@ -126,15 +143,15 @@ export async function table(text, name, separator = null) {
     sheet.setAttribute('aria-rowcount', data.count);
     sheet.setAttribute('aria-colcount', data.columns + 1);
     // Each column's width is set, so that it doesn't change with the rows
-    // that happen to be drawn. 25px is a cell's padding and its line.
+    // that happen to be drawn. EDGES is a cell's padding and its line, in pixels.
     const widths = [String(count).length, ...columns.map(({ width }) => width)];
     const sizes = make('colgroup');
     sizes.append(...widths.map((width) => {
         const column = make('col');
-        column.style.width = `calc(${width}ch + 25px)`;
+        column.style.width = `calc(${width}ch + ${EDGES}px)`;
         return column;
     }));
-    const wide = () => `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * 25}px)`;
+    const wide = () => `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * EDGES}px)`;
     sheet.style.width = wide();
     const head = make('thead');
     const body = make('tbody');
@@ -150,6 +167,10 @@ export async function table(text, name, separator = null) {
     close.textContent = 'Close';
     reading.append(words, close);
     let marks = new Map();
+    // How wide each thing beside a part is, in characters, and all of it with
+    // the 2ch before each (.csv-side).
+    const room = { each: 0, order: 0, stock: 0 };
+    const taken = () => Object.values(room).reduce((sum, width) => sum + (width && width + 2), 0);
     if (header) {
         const cost = costOf(data, data.row(0));
         box.append(...[costLine(cost), lcscLine(data, cost, (found) => { marks = found; showMarks(); })].filter(Boolean));
@@ -178,21 +199,39 @@ export async function table(text, name, separator = null) {
         markRow(row, at);
         return row;
     }
-    // The words are drawn by the styles, so that copying a row gives the file's.
+    // Puts a part's price and stock at the right of its cell, one under another
+    // from row to row. The styles draw the words, so that copying a row gives
+    // only what is in the file.
+    function markCell(cell, mark) {
+        if (!cell) return;
+        const side = make('span', 'csv-side');
+        for (const [kind, width] of Object.entries(room)) {
+            if (!width) continue;
+            const slot = make('span', `csv-${kind}`);
+            slot.dataset.says = mark[kind];
+            slot.style.width = `${width}ch`;
+            side.append(slot);
+        }
+        cell.classList.add('has-side');
+        cell.style.setProperty('--csv-side', `${taken()}ch`);
+        cell.append(side);
+    }
     function markRow(row, at) {
         const mark = marks.get(at);
         if (!mark) return;
-        row.classList.add('is-short');
-        const cell = row.children[mark.column + 1];
-        if (cell) cell.dataset.stock = mark.text;
+        if (mark.stock) row.classList.add('is-short');
+        markCell(row.children[mark.column + 1], mark);
     }
-    // Marks what is drawn, with room made for the words.
+    // Marks what is drawn, and widens the columns for it.
     function showMarks() {
-        const room = new Map();
-        for (const { column, text } of marks.values()) if (column < columns.length) room.set(column, Math.max(room.get(column) ?? 0, text.length + 3));
-        for (const [column, more] of room) {
-            widths[column + 1] += more;
-            sizes.children[column + 1].style.width = `calc(${widths[column + 1]}ch + 25px)`;
+        for (const kind of Object.keys(room)) room[kind] = Math.max(...[...marks.values()].map((mark) => mark[kind].length));
+        room.each = Math.max(room.each, LABELS.each.length);
+        room.order = Math.max(room.order, LABELS.order.length);
+        for (const column of new Set([...marks.values()].map((mark) => mark.column))) {
+            if (column >= columns.length) continue;
+            widths[column + 1] += taken();
+            sizes.children[column + 1].style.width = `calc(${widths[column + 1]}ch + ${EDGES}px)`;
+            markCell(head.firstChild.children[column + 1], LABELS);
         }
         sheet.style.width = wide();
         for (const [at, row] of drawn) markRow(row, at + above);

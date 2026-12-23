@@ -190,7 +190,7 @@ export function layoutOf(table, most) {
 
 // ---- which rows to draw ----
 
-export const ROW = 28;
+export const ROW = 31;
 // Rows drawn past each end of what is in view.
 const SPARE = 15;
 // No browser can lay out a taller page than some millions of pixels.

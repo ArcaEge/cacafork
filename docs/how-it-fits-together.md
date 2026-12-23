@@ -24,6 +24,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `early.js`: the parts of a big STEP file that are ready, drawn while the rest is read
 - `boards/`: circuit boards, see below. Loaded when one is opened
 - `up.js`: the turn that stands a design up, whichever axis is up in it, and what the up button goes through
+- `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up
 - `objects.js`, `tree.js`, `text.js`, `dom.js`: what those are built with
 - `progress.js`, `progress-line.js`: how far an opening is, in words and as a number, and the line and bar that show it
 
