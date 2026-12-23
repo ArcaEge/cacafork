@@ -1172,7 +1172,10 @@ html.cad-locked { overflow: hidden; }
     font: inherit;
 }
 .cad-root .cad-board-search::placeholder { color: var(--cad-ink-3); opacity: 1; }
-@media (pointer: coarse) { .cad-root .cad-board-search { font-size: 16px; } }
+@media (pointer: coarse) {
+    .cad-root .cad-board-search { font-size: 16px; }
+    .cad-root .cad-bom .cad-board-search { font-size: 17.6px; }
+}
 
 /* A row that is a button from end to end, or a part of one that is. */
 .cad-root button.cad-board-row {
@@ -1216,18 +1219,20 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-board-choices { padding: calc(8 * var(--px)) calc(8 * var(--px)) 0; }
 .cad-root .cad-board-choice > span { display: block; margin-bottom: calc(3 * var(--px)); color: var(--cad-ink-2); }
 
-/* An interactive BOM's parts, in a table under the board. */
+/* An interactive BOM's parts, in a table under the board. All of it is a tenth
+   bigger than the rest, as if zoomed in. */
 .cad-root .cad-bom {
+    --px: calc(1.1px * var(--cad-scale, 1));
     position: relative;
     display: flex;
     flex: none;
     flex-direction: column;
-    height: calc(220 * var(--px));
+    height: calc(200 * var(--px));
     max-height: 42%;
     min-height: calc(120 * var(--px));
     border-top: 1px solid var(--cad-line);
     background: var(--cad-panel-solid);
-    font-size: calc(13.2 * var(--px));
+    font-size: calc(12 * var(--px));
 }
 .cad-root .cad-bom.is-sized { min-height: 0; max-height: calc(100% - 120px); }
 /* The edge over it, wider to grab than it looks. */
@@ -1257,7 +1262,7 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-bom-edge { top: -14px; height: 22px; }
     .cad-root .cad-bom-edge::after { inset: 12px 0 8px; }
 }
-.cad-root .cad-bom .cad-board-search { flex: none; width: calc(253 * var(--px)); max-width: calc(100% - 12 * var(--px)); }
+.cad-root .cad-bom .cad-board-search { flex: none; width: calc(230 * var(--px)); max-width: calc(100% - 12 * var(--px)); }
 .cad-root .cad-bom-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .cad-root .cad-bom-table { width: 100%; border-collapse: collapse; }
 .cad-root .cad-bom-table th {

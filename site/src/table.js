@@ -14,6 +14,8 @@ const FEW = 10_000;
 // A cell shows the start of a longer text. Picking it shows this much.
 const CELL = 500;
 const WHOLE_CELL = 100_000;
+// A cell's padding on both sides, and the line after it, as style.css has them.
+const EDGES = 2 * 13.2 + 1;
 // How tall the view is taken to be until it is in the page.
 const VIEW = 800;
 
@@ -126,15 +128,15 @@ export async function table(text, name, separator = null) {
     sheet.setAttribute('aria-rowcount', data.count);
     sheet.setAttribute('aria-colcount', data.columns + 1);
     // Each column's width is set, so that it doesn't change with the rows
-    // that happen to be drawn. 25px is a cell's padding and its line.
+    // that happen to be drawn. EDGES is a cell's padding and its line, in pixels.
     const widths = [String(count).length, ...columns.map(({ width }) => width)];
     const sizes = make('colgroup');
     sizes.append(...widths.map((width) => {
         const column = make('col');
-        column.style.width = `calc(${width}ch + 25px)`;
+        column.style.width = `calc(${width}ch + ${EDGES}px)`;
         return column;
     }));
-    const wide = () => `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * 25}px)`;
+    const wide = () => `calc(${widths.reduce((sum, width) => sum + width, 0)}ch + ${widths.length * EDGES}px)`;
     sheet.style.width = wide();
     const head = make('thead');
     const body = make('tbody');
@@ -192,7 +194,7 @@ export async function table(text, name, separator = null) {
         for (const { column, text } of marks.values()) if (column < columns.length) room.set(column, Math.max(room.get(column) ?? 0, text.length + 3));
         for (const [column, more] of room) {
             widths[column + 1] += more;
-            sizes.children[column + 1].style.width = `calc(${widths[column + 1]}ch + 25px)`;
+            sizes.children[column + 1].style.width = `calc(${widths[column + 1]}ch + ${EDGES}px)`;
         }
         sheet.style.width = wide();
         for (const [at, row] of drawn) markRow(row, at + above);

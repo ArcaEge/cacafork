@@ -163,6 +163,6 @@ describe('one side of a board', () => {
 
 describe('the edge over a parts list', () => {
     it('leaves some of the list and some of the board', () => {
-        assert.deepEqual([heightFor(300, 800), heightFor(5, 800), heightFor(2000, 800), heightFor(300, 150)], [300, 80, 680, 80]);
+        assert.deepEqual([heightFor(300, 800), heightFor(5, 800), heightFor(2000, 800), heightFor(300, 150)], [300, 88, 680, 88]);
     });
 });
