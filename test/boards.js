@@ -862,3 +862,26 @@ parent.ibomRan = window.ibomRan = true; document.title = 'The page ran';
 </html>
 `;
 }
+
+// ---- The parts' 3D models
+
+/** The project with 3D models named for some of its parts: `models` are footprint names and the text of what names them. */
+export function withModels(project, models, after = '') {
+    return Object.fromEntries(Object.entries(project).map(([path, text]) => {
+        if (!path.endsWith('.kicad_pcb')) return [path, text];
+        for (const [name, model] of Object.entries(models)) text = text.replaceAll(`(footprint ${str(name)} `, `(footprint ${str(name)} ${model} `);
+        return [path, text.replace(/\)\s*$/, `${after})\n`)];
+    }));
+}
+export const modelOf = (path, { offset = [0, 0, 0], scale = [1, 1, 1], rotate = [0, 0, 0], more = '' } = {}) => `(model ${str(path)} ${more} (offset (xyz ${nums(...offset)})) (scale (xyz ${nums(...scale)})) (rotate (xyz ${nums(...rotate)})))`;
+
+// A box in tenths of an inch, as KiCad's VRML models are.
+export const vrmlBox = ([x, y, z], [r, g, b]) => `#VRML V2.0 utf8
+Shape {
+  appearance Appearance { material Material { diffuseColor ${r} ${g} ${b} } }
+  geometry IndexedFaceSet {
+    coord Coordinate { point [ 0 0 0, ${x} 0 0, ${x} ${y} 0, 0 ${y} 0, 0 0 ${z}, ${x} 0 ${z}, ${x} ${y} ${z}, 0 ${y} ${z} ] }
+    coordIndex [ 0 3 2 1 -1 4 5 6 7 -1 0 1 5 4 -1 1 2 6 5 -1 2 3 7 6 -1 3 0 4 7 -1 ]
+  }
+}
+`;

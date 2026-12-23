@@ -3,6 +3,7 @@ import { iconSet } from '../icons.js';
 import { boardPane } from './board.js';
 import { bomTable } from './bom.js';
 import { coloursOf } from './colours.js';
+import { bomEdge } from './edge.js';
 import { plural, toggle } from './parts.js';
 import { sheetPane } from './sheet.js';
 
@@ -37,9 +38,10 @@ function reader() {
 
 // Puts a board's viewer in `host`, an empty element. `load(say)` gives the files,
 // as { name, bytes }; `what` is how to read them (kicad, gerber or ibom), and
-// `view` which of a project's two halves to show first. The other options are
+// `view` which of a project's two halves to show first. `models` is for the parts'
+// 3D models: the page's `partModels`, and `find(path)`, which gives one's entry. The other options are
 // viewer.js's. Returns { destroy() }.
-export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, starting = 'Downloading…', onSummary = () => {} }) {
+export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, starting = 'Downloading…', models, onSummary = () => {} }) {
     const icons = iconSet(given);
     const stop = new AbortController();
     const { signal } = stop;
@@ -110,7 +112,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         const make = {
             ...(hasBoard && {
                 board: ['Board', (place) => boardPane(place, { board, measures: what !== 'ibom', colours, icons, connect, signal, onPart: (part) => list?.find(part) })],
-                solid: ['3D', async (place) => (await import('./solid.js')).solidPane(place, { board, icons, signal })],
+                solid: ['3D', async (place) => (await import('./solid.js')).solidPane(place, { board, icons, models, signal })],
             }),
             ...(schematic?.sheets.length && { schematic: ['Schematic', (place) => sheetPane(place, { schematic, colours, icons, signal })] }),
         };
@@ -159,6 +161,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         if (!bom || !hasBoard || gone) return;
         table.hidden = false;
         list = bomTable(table, design, (parts) => { open('board').then(() => panes.get('board')?.light(parts)); });
+        bomEdge(frame, stage, table);
         onSummary([list.summary, bom.about.revision && `revision ${bom.about.revision}`, bom.about.date].filter(Boolean).join(' · '));
     }
 

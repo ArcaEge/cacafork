@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { decorate, el } from '../dom.js';
+import { decorate, el, showText } from '../dom.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
-import { describe, toggle } from './parts.js';
+import { modelPlaces, modelReader, modelShapes } from './models.js';
+import { describe, plural, toggle } from './parts.js';
 
 // The board as it would be made, in 3D, from FART (see boards/NOTICES.md): its two
-// faces painted from its layers, with a box for each part.
+// faces painted from its layers, with each part's 3D model on it, or a box.
+
+// How many models are read at once: each STEP file takes an OpenCascade of its own.
+const AT_ONCE = 3;
 
 function choiceOf(label, options, does) {
     const row = el('label', 'cad-board-choice');
@@ -18,7 +22,7 @@ function choiceOf(label, options, does) {
     return row;
 }
 
-export function solidPane(host, { board, icons, signal }) {
+export function solidPane(host, { board, icons, models = {}, signal }) {
     const side = el('aside', 'cad-browser cad-board-side');
     side.setAttribute('aria-label', 'The board in 3D');
     const panels = el('div', 'cad-panels');
@@ -109,8 +113,15 @@ export function solidPane(host, { board, icons, signal }) {
         const hit = built.parts.visible ? caster.intersectObjects(built.pickable, false)[0] : null;
         info.hidden = !hit;
         if (!hit) return;
-        const part = board.parts[hit.object.userData.part];
-        describe(info, { title: part.ref, detail: part.value, facts: [['Value', part.value], ['Footprint', part.footprint]], note: "A box from the part's outline. Boards don't say how tall parts are, so that is a guess." }, () => { info.hidden = true; });
+        const { part: index, model } = hit.object.userData;
+        const part = board.parts[index];
+        const nameOf = (path) => path.split(/[\\/]/).pop();
+        describe(info, {
+            title: part.ref,
+            detail: part.value,
+            facts: [['Value', part.value], ['Footprint', part.footprint], ['3D model', model && nameOf(model)]],
+            note: model ? null : `${part.models?.length ? `${reading ? 'Its 3D model is still to come' : "Its 3D model couldn't be shown"} (${nameOf(part.models[0].path)}). This is a box` : 'A box'} from the part's outline, with a guess at how tall it is.`,
+        }, () => { info.hidden = true; });
     }, { signal });
 
     const choices = el('div', 'cad-board-choices');
@@ -120,6 +131,54 @@ export function solidPane(host, { board, icons, signal }) {
         choiceOf('Pads', FINISHES.map(({ name, detail }) => `${name} (${detail})`), (k) => repaint({ finish: FINISHES[k].color })),
     );
     side.append(el('div', 'cad-pane-title cad-board-title', 'Board'), choices);
+
+    // ---- the parts' models ----
+
+    // The board shows at once with boxes, and each model takes its boxes' place when
+    // it is ready.
+    const wanted = modelPlaces(board);
+    const note = el('p', 'cad-note');
+    note.setAttribute('role', 'status');
+    let reading = wanted.length > 0;
+    async function standAll() {
+        const read = modelReader({ ...models, files: board.embedded });
+        const waiting = [...wanted];
+        let [done, fromLibrary] = [0, false];
+        const tell = () => { if (!signal.aborted) showText(note, `Drawing the parts' 3D models, ${done} of ${wanted.length}…`); };
+        tell();
+        const work = async () => {
+            while (waiting.length && !signal.aborted) {
+                const { path, places } = waiting.shift();
+                try {
+                    const file = await read(path, signal);
+                    if (file && !signal.aborted) {
+                        const shapes = await modelShapes(file, models.open, signal);
+                        if (signal.aborted) { for (const { geometry } of shapes) geometry.dispose(); return; }
+                        built.stand(shapes, places);
+                        fromLibrary ||= Boolean(file.library);
+                        render();
+                    }
+                } catch (error) {
+                    if (!signal.aborted) console.warn(`${path}: ${error.message}`);
+                }
+                done++;
+                tell();
+            }
+        };
+        await Promise.all(Array.from({ length: AT_ONCE }, work));
+        if (signal.aborted) return;
+        reading = false;
+        const left = board.parts.filter((part, k) => part.models?.length && built.boxes.has(k)).length;
+        showText(note, [
+            left && `${plural(left, 'part')} shown as ${left === 1 ? "a box, as its 3D model wasn't" : "boxes, as their 3D models weren't"} found.`,
+            fromLibrary && models.credit,
+        ].filter(Boolean).join(' '));
+        note.hidden = !note.textContent;
+    }
+    if (reading) {
+        side.append(note);
+        standAll();
+    }
 
     const plain = (words, title, does) => {
         const node = el('button', 'cad-tool', words);
@@ -133,7 +192,7 @@ export function solidPane(host, { board, icons, signal }) {
         plain('Bottom', 'From below', () => see('bottom')),
         decorate(plain('Fit', 'The whole board, at an angle', () => { moved = false; see('angle'); }), icons.tools.fit),
     ];
-    if (built.pickable.length) {
+    if (built.pickable.length || reading) {
         const parts = toggle('Parts', 'Show or hide the parts', (on) => { parts.set(on); built.parts.visible = on; info.hidden = true; render(); });
         parts.set(true);
         tools.unshift(parts.node);

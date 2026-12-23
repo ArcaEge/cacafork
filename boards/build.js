@@ -42,7 +42,7 @@ await build({
 });
 
 // The notices travel with it.
-const packages = ['@tracespace/parser', '@tracespace/plotter', '@tracespace/identify-layers', 'clipper2-ts'];
+const packages = ['@tracespace/parser', '@tracespace/plotter', '@tracespace/identify-layers', 'clipper2-ts', 'fzstd'];
 const notices = [await readFile(join(here, 'NOTICES.md'), 'utf8'), await readFile(join(here, 'kicanvas/LICENSE.md'), 'utf8')];
 for (const name of packages) notices.push(`# ${name}\n\n${await readFile(resolve(here, '../node_modules', name, 'LICENSE'), 'utf8')}`);
 await writeFile(join(out, 'reader.licences.txt'), `${notices.map((notice) => notice.trim()).join('\n\n---\n\n')}\n`);

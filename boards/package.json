@@ -7,7 +7,8 @@
     "@tracespace/identify-layers": "5.0.0-alpha.0",
     "@tracespace/parser": "5.0.0-alpha.0",
     "@tracespace/plotter": "5.0.0-alpha.0",
-    "clipper2-ts": "3.0.1"
+    "clipper2-ts": "3.0.1",
+    "fzstd": "0.1.1"
   },
   "devDependencies": { "vite": "^8.4.5" }
 }

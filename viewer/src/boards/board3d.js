@@ -2,10 +2,12 @@
 
 import * as THREE from 'three';
 import { compileItems } from './compile.js';
+import { modelMatrix } from './models.js';
 import { boardOutline, outlinePath } from './outline.js';
 
 // A 3D board built from the same model as the 2D view: the outline extruded to the board's thickness, both faces
-// painted from the copper, mask, silkscreen and drill layers, and each part stood up as a box from its footprint.
+// painted from the copper, mask, silkscreen and drill layers, and each part stood up as a box from its footprint
+// until its 3D model takes the box's place.
 
 export const MASKS = [
     { name: 'Green', mask: '#1d5e3a', silk: '#f2f2ee' },
@@ -230,7 +232,8 @@ export function partBoxes(board) {
     const throughHole = new Set(board.holes.flatMap((h) => (h.plated && h.part !== undefined ? [h.part] : [])));
     const boxes = [];
     board.parts.forEach((part, index) => {
-        if (SKIPPED.test(part.ref)) return;
+        // (One whose models are all switched off is meant to show nothing.)
+        if (SKIPPED.test(part.ref) || part.models?.length === 0) return;
         const items = byPart.get(index) ?? [];
         const prefix = part.side === 'bottom' ? 'B.' : 'F.';
         const on = (suffix) => items.filter((i) => board.items[i].kind !== 'text' && board.layers[board.items[i].layer].name === `${prefix}${suffix}`);
@@ -384,6 +387,7 @@ export function buildBoard(board, compiled, maxTexture, look) {
     const lines = new THREE.LineBasicMaterial({ color: '#000000', transparent: true, opacity: 0.55 });
     disposables.push(box, cylinder, outline, rim, lines);
     const materials = new Map();
+    const boxes = new Map();
     for (const p of partBoxes(board)) {
         let material = materials.get(p.color);
         if (!material) {
@@ -400,8 +404,48 @@ export function buildBoard(board, compiled, maxTexture, look) {
         mesh.add(new THREE.LineSegments(p.round ? rim : outline, lines));
         parts.add(mesh);
         pickable.push(mesh);
+        boxes.set(p.part, mesh);
     }
     group.add(parts);
+
+    const finishes = new Map();
+    const finish = (opacity) => {
+        if (!finishes.has(opacity)) {
+            const clear = opacity < 0.99;
+            const material = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.5,
+                metalness: 0.1,
+                side: THREE.DoubleSide,
+                ...(clear && { transparent: true, opacity: Math.max(0.15, opacity), depthWrite: false }),
+            });
+            finishes.set(opacity, material);
+            disposables.push(material);
+        }
+        return finishes.get(opacity);
+    };
+    // Draws one model (models.js) wherever it goes, in place of its parts' boxes. The
+    // copies share its corners.
+    const stand = (shapes, places) => {
+        for (const { geometry } of shapes) disposables.push(geometry);
+        for (const { part, model } of places) {
+            const own = boxes.get(part);
+            if (own) {
+                parts.remove(own);
+                pickable.splice(pickable.indexOf(own), 1);
+                boxes.delete(part);
+            }
+            const matrix = modelMatrix(board.parts[part], model, { x: cx, y: cy }, thickness / 2 + 0.004);
+            for (const { geometry, opacity } of shapes) {
+                const mesh = new THREE.Mesh(geometry, finish(Math.round(opacity * model.opacity * 100) / 100));
+                mesh.matrixAutoUpdate = false;
+                mesh.matrix.copy(matrix);
+                mesh.userData = { part, model: model.path };
+                parts.add(mesh);
+                pickable.push(mesh);
+            }
+        }
+    };
 
     return {
         group,
@@ -409,6 +453,8 @@ export function buildBoard(board, compiled, maxTexture, look) {
         thickness,
         parts,
         pickable,
+        boxes,
+        stand,
         repaint,
         dispose() {
             for (const f of faces) f.textures.forEach((t) => t.dispose());

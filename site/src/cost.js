@@ -14,7 +14,7 @@ const SUM = /^(?:grand |sub[- ]?|order |overall )?total(?:s| cost| price)?:?$|^s
 
 const SYMBOL = /US\$|CA\$|AU\$|[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|INR|JPY|CNY)\b/i;
 // More rows than this are data of another kind, not a parts list.
-const MOST = 20_000;
+export const MOST = 20_000;
 
 const plain = (name) => name.toLowerCase().replace(/[_./()[\]:-]+/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -51,7 +51,8 @@ const hasComma = (cells) => cells.some((cell) => /\d,\d{1,2}(?!\d)/.test(cell)) 
 // from, other, rows, symbol, after }: the total, the names of the columns it is
 // from (one, or a quantity and a price), the other way to add it up when that
 // comes out differently, how many rows had a cost, and the currency, which goes
-// `after` the number where the file has it there. Null when it has no costs.
+// `after` the number where the file has it there. `costed` has the numbers of
+// the rows with a cost. Null when it has no costs.
 export function costOf(table, names) {
     if (table.count < 2 || table.count > MOST) return null;
     const columns = costColumns(names);
@@ -62,9 +63,12 @@ export function costOf(table, names) {
     const each = columns.each >= 0 ? columns.each : columns.cost;
 
     const rows = [];
+    const numbers = [];
     for (let k = 1; k < table.count; k++) {
         const cells = table.row(k);
-        if (!cells.some((cell) => SUM.test(cell.trim()))) rows.push(cells);
+        if (cells.some((cell) => SUM.test(cell.trim()))) continue;
+        rows.push(cells);
+        numbers.push(k);
     }
     const read = (column) => {
         const cells = rows.map((row) => (column >= 0 ? row[column]?.trim() : '') || '');
@@ -112,6 +116,7 @@ export function costOf(table, names) {
         ...best,
         other: other && Math.abs(other.total - best.total) >= 0.005 ? other : null,
         rows: counted,
+        costed: new Set(numbers.filter((_, k) => (costs[k] ?? null) !== null)),
         symbol: [...symbols][0] || '',
         after,
     };

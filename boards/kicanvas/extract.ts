@@ -37,6 +37,7 @@ import type {
     ItemKind,
     LayerKind,
     Part,
+    PartModel,
     SchShape,
     SchSymbol,
     Schematic,
@@ -215,6 +216,28 @@ class TaggingBoardPainter extends BoardPainter {
     }
 }
 
+// The 3D models a footprint shows, in millimetres and degrees, or undefined when it names none. One it
+// has switched off is left out, so a footprint can have an empty list.
+function footprintModels(fp: board_items.Footprint): PartModel[] | undefined {
+    if (!fp.models.length) return undefined;
+    const three = (given: { xyz: unknown[] } | undefined, other: number) =>
+        [0, 1, 2].map((k) => {
+            const value = Number(given?.xyz?.[k] ?? other);
+            return Number.isFinite(value) ? value : other;
+        }) as [number, number, number];
+    return fp.models
+        .filter((model) => model.filename && !model.hide)
+        .map((model) => ({
+            path: model.filename,
+            offset: model.offset
+                ? three(model.offset, 0)
+                : (three(model.at, 0).map((v) => v * 25.4) as [number, number, number]),
+            scale: three(model.scale, 1),
+            rotate: three(model.rotate, 0),
+            opacity: model.opacity ?? 1,
+        }));
+}
+
 function footprintProps(fp: board_items.Footprint): [string, string][] {
     const props: [string, string][] = [];
     for (const [name, prop] of Object.entries(fp.properties ?? {})) {
@@ -298,6 +321,7 @@ function readBoard(pcb: KicadPCB, title: string): Board {
             y: fp.at.position.y,
             rotation: fp.at.rotation ?? 0,
             props: footprintProps(fp),
+            models: footprintModels(fp),
             bbox: bbox
                 ? { minX: bbox.x, minY: bbox.y, maxX: bbox.x2, maxY: bbox.y2 }
                 : undefined,
@@ -470,6 +494,11 @@ function readBoard(pcb: KicadPCB, title: string): Board {
         nets,
         bounds,
         thickness: pcb.general?.thickness,
+        embedded: [pcb, ...pcb.footprints].flatMap((one) =>
+            one.embedded_files
+                .filter((file) => file.type === "model" && file.data)
+                .map(({ name, data }) => ({ name, data: data! })),
+        ),
         notes: [],
     };
 }

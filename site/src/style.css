@@ -309,6 +309,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .csv .is-number { text-align: right; }
 .csv .csv-number { position: sticky; z-index: 1; left: 0; border-color: var(--line); background: var(--paper); color: var(--ink-3); text-align: right; user-select: none; }
 .csv thead .csv-number { z-index: 3; background: var(--paper-2); }
+/* A part LCSC has too few of. */
+.csv .is-short > * { background: color-mix(in srgb, var(--red-soft) 45%, var(--paper)); }
+.csv [data-stock]::before { content: attr(data-stock); margin-right: 1ch; color: var(--red); font-weight: 600; }
 .csv tbody tr:hover > * { background: var(--paper-2); }
 .csv .csv-space td { height: 0; padding: 0; border: 0; background: none; }
 .csv tr > .is-picked, .csv tbody tr:hover > .is-picked { background: var(--red-soft); }
