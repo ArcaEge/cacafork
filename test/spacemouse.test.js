@@ -4,10 +4,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { connect } from '../viewer/src/spacemouse/driver.js';
+import { follower, FOLLOW, speedsOf, SPEEDS } from '../viewer/src/spacemouse/feel.js';
 import { isSpaceMouse } from '../viewer/src/spacemouse/gamepad.js';
 import { createSpaceMouse, mayReachDriver } from '../viewer/src/spacemouse/index.js';
-import { heightOf, isStill, leveller, move, pushOf } from '../viewer/src/spacemouse/view.js';
+import { heightOf, leveller, move } from '../viewer/src/spacemouse/view.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const wait = (ms = 0) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -30,7 +32,9 @@ function viewOf({ perspective = false, up = [0, 1, 0], at = [0, 0, 10] } = {}) {
 // Where a point of the design is on screen: x right, y up, both to 1.
 const seen = ({ camera }, point) => new THREE.Vector3(...point).project(camera);
 const facing = ({ camera, target }) => camera.position.clone().sub(target).normalize();
-const STILL = { right: 0, up: 0, nearer: 0, pitch: 0, twist: 0 };
+// One speed on its own, by what it does to the model.
+const only = (name, speed) => ['right', 'up', 'nearer', 'pitch', 'twist', 'roll'].map((one) => (one === name ? speed : 0));
+const screenUp = ({ camera }) => new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
 const KINDS = [['orthographic', false], ['perspective', true]];
 
 const padNamed = (id, more = {}) => ({ id, connected: true, axes: [0, 0, 0, 0, 0, 0], buttons: [], ...more });
@@ -50,67 +54,180 @@ test('the model goes the way the cap is pushed', () => {
     // What a SpaceMouse Compact says, from the tests of
     // https://github.com/justinberi/spacemouse-onshape, one motion at a time.
     const strongest = (...raw) => {
-        const [name, value] = Object.entries(pushOf(raw.map((one) => one / 350))).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-        return `${name} ${Math.sign(value)}`;
+        const speeds = speedsOf(raw.map((one) => one / 350));
+        const k = speeds.reduce((best, speed, at) => (Math.abs(speed) > Math.abs(speeds[best]) ? at : best), 0);
+        return `${['right', 'up', 'nearer', 'pitch', 'twist', 'roll'][k]} ${Math.sign(speeds[k])}`;
     };
     assert.equal(strongest(350, 0, 0, 0, 0, 0), 'right 1');
     assert.equal(strongest(110, 0, -350, 0, -57, 0), 'up 1');
     assert.equal(strongest(36, 350, -39, 33, 29, 0), 'nearer 1');
     assert.equal(strongest(0, 0, 69, 0, 0, 350), 'twist -1');
     assert.equal(strongest(0, 239, 42, 294, 48, 6), 'pitch 1');
+    assert.equal(strongest(248, 0, 149, -38, -299, 2), 'roll -1');
     // A hand resting on it moves nothing.
-    assert.ok(isStill(pushOf([0.03, -0.02, 0.01, 0, 0.04, -0.04])));
+    assert.ok(speedsOf([0.03, -0.02, 0.01, 0, 0.04, -0.04]).every((speed) => !speed));
+});
+
+test('a light push is slow, and a fast move takes no force', () => {
+    const at = (push) => speedsOf([push, 0, 0, 0, 0, 0])[0];
+    // What 0.1.15 did, which was easy to go slowly with and hard to go fast.
+    const before = (push) => ((push - 0.04) / 0.96) ** 1.6;
+    assert.ok(at(0.1) < before(0.1) * 1.1);
+    assert.ok(at(0.5) > before(0.5) * 2);
+    // What took all of its way now takes little over half.
+    assert.ok(at(0.56) > before(1));
+    near(at(1), SPEEDS.move.GENTLE + SPEEDS.move.STRONG);
+    near(at(3), at(1));
+    for (let push = 0.05; push < 1; push += 0.01) assert.ok(at(push + 0.01) > at(push));
+    near(at(-0.5), -at(0.5));
+});
+
+test('the speed follows smoothly, as far on a slow page as on a fast one, and stops', () => {
+    const full = [2, 0, 0, 0, 0, 0];
+    const none = [0, 0, 0, 0, 0, 0];
+    // Pushed for half a second, then let go.
+    const run = (rate) => {
+        const speeds = follower();
+        let [way, last, jump] = [0, 0, 0];
+        const each = 1 / rate;
+        for (let k = 0; k < rate / 2; k++) {
+            const [speed] = speeds.next(full, each);
+            jump = Math.max(jump, Math.abs(speed - last));
+            last = speed;
+            way += speed * each;
+        }
+        near(last, 2, 0.01);
+        let frames = 0;
+        while (!speeds.still) {
+            const [speed] = speeds.next(none, each);
+            assert.ok(speed >= 0);
+            way += speed * each;
+            frames++;
+        }
+        return { way, jump, stopping: frames * each };
+    };
+    const [slow, usual, fast] = [20, 60, 240].map(run);
+    near(slow.way, usual.way, 0.02);
+    near(fast.way, usual.way, 0.02);
+    assert.ok(usual.jump < 0.5);
+    assert.ok(usual.stopping < 0.3);
+    // It hardly goes on: less than what a twentieth of a second does.
+    assert.ok(usual.way < 2 * 0.5);
+    // Readings that come every other frame don't make it stutter.
+    const speeds = follower();
+    const seen = [];
+    for (let k = 0; k < 60; k++) seen.push(speeds.next([k >> 1, 0, 0, 0, 0, 0], 1 / 60)[0]);
+    const steps = seen.slice(20).map((speed, k, all) => (k ? speed - all[k - 1] : 0.5));
+    assert.ok(steps.every((step) => step > 0.3 && step < 0.7));
+    assert.ok(FOLLOW < 60);
 });
 
 for (const [name, perspective] of KINDS) {
     test(`pushing, lifting and pulling (${name})`, () => {
         let view = viewOf({ perspective });
         const height = heightOf(view);
-        move(view, { ...STILL, right: 1 }, 0.25);
+        move(view, only('right', 1), 0.25);
         // A quarter of the view's height in a quarter of a second.
         near(view.target.x, -height / 4);
         assert.ok(seen(view, [0, 0, 0]).x > 0.1);
         near(seen(view, [0, 0, 0]).y, 0);
 
         view = viewOf({ perspective });
-        move(view, { ...STILL, up: 1 }, 0.25);
+        move(view, only('up', 1), 0.25);
         assert.ok(seen(view, [0, 0, 0]).y > 0.1);
 
         view = viewOf({ perspective });
         const before = seen(view, [1, 0, 0]).x;
-        move(view, { ...STILL, nearer: 1 }, 0.25);
+        move(view, only('nearer', 1.5), 0.25);
         assert.ok(seen(view, [1, 0, 0]).x > before * 1.2);
         near(heightOf(view), height * Math.exp(-1.5 / 4));
         // However long it is pulled it never goes through what it looks at.
-        for (let k = 0; k < 100; k++) move(view, { ...STILL, nearer: 1 }, 0.1);
+        for (let k = 0; k < 100; k++) move(view, only('nearer', 1.5), 0.1);
         assert.ok(view.camera.position.z > 0);
     });
 }
 
 for (const up of [[0, 1, 0], [0, 0, 1]]) {
+    const at = up[1] ? [0, 0, 10] : [0, -10, 0];
+    const close = up[1] ? [0, 0, 1] : [0, -1, 0];
     test(`twisting and tilting, with ${up[1] ? 'Y' : 'Z'} up`, () => {
-        const at = up[1] ? [0, 0, 10] : [0, -10, 0];
-        const close = up[1] ? [0, 0, 1] : [0, -1, 0];
         // Clockwise from above, the near side goes left.
         let view = viewOf({ up, at });
-        move(view, { ...STILL, twist: -1 }, 0.1);
+        move(view, only('twist', -2), 0.1);
         assert.ok(seen(view, close).x < -0.02);
         near(seen(view, close).y, 0);
         near(view.camera.position.length(), 10);
+        assert.ok(view.camera.up.equals(view.up));
         // Tilted towards you, the top comes nearer and the near side goes down.
         view = viewOf({ up, at });
         const top = seen(view, up).z;
-        move(view, { ...STILL, pitch: 1 }, 0.1);
+        move(view, only('pitch', 2), 0.1);
         assert.ok(seen(view, up).z < top);
         assert.ok(seen(view, close).y < -0.02);
-
-        // It stops at the top, and what is up stays up on screen.
+        // Tilted to the right it rolls clockwise on screen, about the middle.
         view = viewOf({ up, at });
-        for (let k = 0; k < 40; k++) move(view, { right: 0.3, up: 0.2, nearer: 0.1, pitch: 1, twist: 0.7 }, 0.1);
-        assert.ok(facing(view).dot(view.up) > 0.99999);
-        const side = new THREE.Vector3().setFromMatrixColumn(view.camera.matrixWorld, 0);
-        near(side.dot(view.up), 0);
-        assert.ok(view.camera.position.toArray().every(Number.isFinite));
+        move(view, only('roll', -2), 0.1);
+        assert.ok(seen(view, up).x > 0.02);
+        near(screenUp(view).angleTo(view.up), 0.2);
+        near(view.camera.position.distanceTo(new THREE.Vector3(...at)), 0);
+    });
+
+    test(`goes over the top and all the way round, with ${up[1] ? 'Y' : 'Z'} up`, () => {
+        const view = viewOf({ up, at });
+        const start = view.camera.quaternion.clone();
+        // A whole turn in 90 steps, all of them alike, through both poles.
+        for (let k = 1; k <= 90; k++) {
+            const [before, was] = [view.camera.quaternion.clone(), view.camera.position.clone()];
+            move(view, only('pitch', (Math.PI * 2) / 90), 1);
+            near(before.angleTo(view.camera.quaternion), (Math.PI * 2) / 90);
+            near(was.distanceTo(view.camera.position), 2 * 10 * Math.sin(Math.PI / 90));
+            if (k === 45) assert.ok(screenUp(view).dot(view.up) < -0.999); // upside down, behind it
+        }
+        near(start.angleTo(view.camera.quaternion), 0, 1e-5);
+
+        // All six at once, for long: it still looks at its target, from as far.
+        for (let k = 0; k < 2000; k++) move(view, [0.3, 0.2, 0, 1, 0.7, -0.4], 0.016);
+        near(view.camera.position.distanceTo(view.target), 10);
+        const turn = view.camera.quaternion.clone();
+        view.camera.lookAt(view.target);
+        near(turn.angleTo(view.camera.quaternion), 0, 1e-6);
+    });
+
+    test(`the mouse takes over with no jump, with ${up[1] ? 'Y' : 'Z'} up`, async () => {
+        const dom = Object.assign(new EventTarget(), { style: {}, clientHeight: 400, clientWidth: 600, getRootNode: () => new EventTarget(), setPointerCapture() {}, releasePointerCapture() {} });
+        // Level, tilted, straight down with any side up, upside down.
+        for (const turns of [[0.3, 0.4, 0], [0.5, 0.2, 0.6], [Math.PI / 2, 0, 0], [Math.PI / 2, 0, 1], [-Math.PI / 2, 0, 2.5], [2.5, 0.3, 0.2]]) {
+            const view = viewOf({ up, at });
+            const controls = new OrbitControls(view.camera, dom);
+            controls.target = view.target;
+            const steps = [];
+            leveller(view, controls, { milliseconds: 40, later: (step) => { steps.push(step); } });
+            for (const [k, name] of ['pitch', 'twist', 'roll'].entries()) for (let n = 0; n < 10; n++) move(view, only(name, turns[k]), 0.1);
+            const before = view.camera.quaternion.clone();
+            controls.update();
+            near(before.angleTo(view.camera.quaternion), 0, 1e-5);
+            controls.dispatchEvent({ type: 'start' });
+            controls.update();
+            // Straight down it is moved by a hair, which nobody sees.
+            near(before.angleTo(view.camera.quaternion), 0, 0.005);
+
+            // Dragged a little, it follows as ever, then stands up bit by bit.
+            const offset = view.camera.position.clone().sub(view.target).applyAxisAngle(view.up, 0.02);
+            const across = new THREE.Vector3().crossVectors(view.up, offset).normalize();
+            const down = offset.angleTo(view.up) < Math.PI / 2 ? 0.02 : -0.02;
+            view.camera.position.copy(view.target).add(offset.applyAxisAngle(across, down));
+            controls.update();
+            let [last, most] = [view.camera.quaternion.clone(), 0];
+            for (let k = 0; steps.length && k < 200; k++) {
+                await wait(1);
+                steps.shift()();
+                most = Math.max(most, last.angleTo(view.camera.quaternion));
+                last = view.camera.quaternion.clone();
+            }
+            assert.ok(most < 0.6, `${turns}: ${most} at once`);
+            assert.ok(view.camera.up.equals(view.up), String(turns));
+            controls.dispatchEvent({ type: 'end' });
+        }
     });
 }
 
@@ -360,12 +477,13 @@ test('one that is plugged in moves the view, while the page is in front', async 
     assert.deepEqual(view.log, ['begin']);
     page.draw(100);
     page.draw(100);
-    near(view.target.x, -8 * 0.2);
+    assert.ok(view.target.x < -1);
     // The driver's wheel turns are dropped in the view, and only there.
     assert.equal(wheel(page, 'inside'), true);
     assert.equal(wheel(page, 'outside'), false);
+    // Let go, it stops in a moment.
     pad.axes = [0.01, 0, -0.02, 0, 0, 0];
-    page.draw();
+    for (let k = 0; k < 20; k++) page.draw();
     assert.equal(page.frames.length, 0);
     assert.equal(wheel(page, 'inside'), true);
     page.draw(200);
@@ -393,11 +511,11 @@ test('one that is plugged in moves the view, while the page is in front', async 
     page.dispatchEvent(new Event('focus'));
     page.draw(100);
     assert.ok(view.camera.zoom > zoom);
+    pad.axes = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < 20; k++) page.draw();
 
     // The Fit button counts once however long it is held.
-    pad.axes = [0, 0, 0, 0, 0, 0];
     pad.buttons[1].pressed = true;
-    page.draw();
     await wait(100);
     assert.equal(view.log.filter((what) => what === 'fit').length, 1);
 
@@ -429,6 +547,7 @@ test('it moves the view last pointed at, and lets go of one that closes', async 
     assert.ok(two.log.length > before);
     closes[1].abort();
     await wait(60);
+    page.draw();
     assert.equal(page.frames.length + page.timers.size, 0);
 });
 
