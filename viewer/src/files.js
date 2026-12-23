@@ -1,4 +1,4 @@
-import { boardFiles, boardOf, isBoardFile } from './boards/files.js';
+import { boardFiles, boardOf, isBoardFile, modelFinder } from './boards/files.js';
 import { el, showText } from './dom.js';
 import { filesSidebar } from './files-sidebar.js';
 import { iconSet } from './icons.js';
@@ -96,7 +96,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         const stage = el('div', 'cad-file-stage');
         box.append(stage);
         const read = (other) => (other === entry && own ? own : other.bytes());
-        viewer = mountBoard(stage, { ...options, what: kind.board, view: kind.view, load: () => boardFiles(entry, entries, kind, read), onSummary: say });
+        viewer = mountBoard(stage, { ...options, what: kind.board, view: kind.view, load: () => boardFiles(entry, entries, kind, read), models: { ...options.partModels, find: modelFinder(entry, entries) }, onSummary: say });
     };
     if (kind.board && !kind.text) {
         showBoard().catch(failed);

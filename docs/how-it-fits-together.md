@@ -38,6 +38,7 @@ Every kind of file becomes the shapes that `boards/model.ts` describes, in milli
 - `files.js`: which files are boards, and which go together: a KiCad project's sheets, or one board's Gerbers out of several
 - `worker.js`: reads them off the page, and works out what copper joins what
 - `index.js`: the viewer, with `board.js` (the layers), `solid.js` (3D), `sheet.js` (the schematic) and `bom.js` (an interactive BOM's table, with `edge.js` for the edge that resizes it)
+- `models.js`: the parts' 3D models, as `solid.js` puts them on the board. The board shows first, with a box for each part, and each model takes its boxes' place when unc has read it, once for all its copies. `files.js` finds them among the files the board came with
 - `render.js`, `compile.js`, `space.js`, `pick.js`: drawing on a canvas, panning, and what is under the pointer
 - `colours.js`: the colours, all CSS variables
 
@@ -53,6 +54,7 @@ An `ibom.html` is a page with scripts from whoever made it. It is never run: its
 - `table.js`, `csv.js`: a CSV or TSV as a table, loaded when one is opened. `csv.js` finds the rows, what separates the cells, how wide the columns are and the web addresses, and doesn't touch the page. `table.js` draws only the rows near the view, so a long file opens as fast as a short one. A row is read from the text when it is drawn. Only `http` and `https` addresses are links
 - `file-list.js`: the draggable edge of the list of files
 - `files-plugin.js`: files from a picker or a drop as a unc plugin, so that together they behave like a zip's
+- `kicad-library.js`: gets the 3D models that come with KiCad from its library on gitlab.com, when a board that names them is shown in 3D. Only their names are sent. They aren't kept in this repo or on the server
 - `links.js`: a share link as the address its file downloads from
 - `fetch-link.js`: downloads it
 - `repos.js`, `fetch-repo.js`: a git repo's address, however it is written, and the list of its files. [git-repos.md](git-repos.md) says how

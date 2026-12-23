@@ -114,6 +114,53 @@ async function kicadFiles(entry, entries, read) {
     return [...files.values()].filter(Boolean);
 }
 
+// ---- the parts' 3D models ----
+
+const MODEL = /\.(step|stp|stpz|step\.gz|stp\.gz|wrl|wrz|igs|iges|brep|brp)$/i;
+const plainPath = (path) => path.replace(/\\/g, '/').replace(/^\/+/, '');
+
+// Finds the 3D models a KiCad board names, among the files it came with: gives a
+// function from a path in the board to an entry, or null. A path can start at the
+// project's folder, or anywhere on its maker's computer, so one that isn't there
+// is looked for by name, in the folder most like its own. A model can be saved as
+// both VRML and STEP, and either will do.
+export function modelFinder(entry, entries) {
+    const folder = folderOf(plainPath(entry.path));
+    const byPath = new Map();
+    const byStem = new Map();
+    for (const other of entries) {
+        if (other.encrypted || !MODEL.test(other.name)) continue;
+        const path = plainPath(other.path).toLowerCase();
+        byPath.set(path, other);
+        const stem = other.name.replace(MODEL, '').toLowerCase();
+        if (!byStem.has(stem)) byStem.set(stem, []);
+        byStem.get(stem).push({ entry: other, path });
+    }
+    return (named) => {
+        const path = plainPath(named).replace(/^\$[{(]\w+[)}]\/*/, '');
+        const own = byPath.get(beside(folder, path).toLowerCase());
+        if (own) return own;
+        const wanted = path.toLowerCase().split('/').reverse();
+        const likeness = (found) => {
+            const parts = found.split('/').reverse();
+            let same = 1;
+            while (same < parts.length && parts[same] === wanted[same]) same++;
+            return same * 2 + (parts[0] === wanted[0] ? 1 : 0);
+        };
+        const all = byStem.get(wanted[0].replace(MODEL, '')) ?? [];
+        return all.reduce((best, one) => (!best || likeness(one.path) > likeness(best.path) ? one : best), null)?.entry ?? null;
+    };
+}
+
+// A model in the library that comes with KiCad, as { name, version }: its folder and
+// file there, and which KiCad's, or null for any other path. Only a path that says it
+// is KiCad's own counts, as a page may ask for it by that name.
+const LIBRARY = /^(?:\$[{(](?:KICAD(\d*)_3DMODEL_DIR|KISYS3DMOD)[)}]|.*\/kicad[^/]*(?:\/.*)?\/(?:3dmodels|packages3d))\/+([^/]+\.3dshapes\/[^/]+)\.(?:step|stp|wrl)$/i;
+export function libraryModel(path) {
+    const [, version, name] = LIBRARY.exec(path.replace(/\\/g, '/')) ?? [];
+    return name ? { name: `${name}.step`, version: Number(version) || null } : null;
+}
+
 // What to give the reader for one file, with the ones it needs beside it: a
 // board's other layers, or a schematic's sheets. `read(entry)` gives bytes.
 export async function boardFiles(entry, entries, kind, read) {

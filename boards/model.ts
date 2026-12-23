@@ -70,8 +70,20 @@ export interface Part {
   y: number
   rotation: number
   bbox?: Bounds
+  // The 3D models it is shown with, where the format names any. An empty list is a part that shows none.
+  models?: PartModel[]
   // Name and value pairs the format keeps for the part (datasheet, manufacturer part number, attributes).
   props?: [string, string][]
+}
+
+// A 3D model's file, and how it is put on its part: scaled, turned (degrees about x, y, then z, clockwise) and moved
+// (millimetres), with z up from the board and y away from the reader, as KiCad does it.
+export interface PartModel {
+  path: string
+  offset: [number, number, number]
+  scale: [number, number, number]
+  rotate: [number, number, number]
+  opacity: number
 }
 
 export interface Bounds {
@@ -90,6 +102,8 @@ export interface Board {
   nets: string[]
   bounds: Bounds
   thickness?: number
+  // Files kept inside the board's own, which a model's path can name as kicad-embed://name.
+  embedded?: { name: string; data: string | Uint8Array }[]
   notes: string[]
 }
 

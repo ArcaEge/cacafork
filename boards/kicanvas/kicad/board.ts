@@ -1764,9 +1764,11 @@ export class PadOptions {
 
 export class Model {
     filename: string;
-    offset: { xyz: number[] };
-    scale: { xyz: number[] };
-    rotate: { xyz: number[] };
+    // In inches, in place of KiCad 5's offset in millimetres.
+    at?: { xyz: number[] };
+    offset?: { xyz: number[] };
+    scale?: { xyz: number[] };
+    rotate?: { xyz: number[] };
     hide = false;
     opacity = 1;
 
@@ -1779,9 +1781,10 @@ export class Model {
                 P.positional("filename", T.string),
                 P.atom("hide"),
                 P.pair("opacity", T.number),
-                P.object("offset", {}, P.list("xyz", T.number)),
-                P.object("scale", {}, P.list("xyz", T.number)),
-                P.object("rotate", {}, P.list("xyz", T.number)),
+                P.object("at", {}, P.list("xyz")),
+                P.object("offset", {}, P.list("xyz")),
+                P.object("scale", {}, P.list("xyz")),
+                P.object("rotate", {}, P.list("xyz")),
             ),
         );
     }

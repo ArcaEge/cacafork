@@ -136,7 +136,12 @@ function upgrade(node: Node[], zoneLayer?: Node[]) {
     for (let i = 0; i < node.length; i++) {
         const c = node[i]!;
         if (!Array.isArray(c)) continue;
-        if (c[0] === "model" || c[0] === "net_class") {
+        // (A model's numbers and name are read as they are.)
+        if (c[0] === "model") {
+            c[1] = quote(c[1])!;
+            continue;
+        }
+        if (c[0] === "net_class") {
             node.splice(i--, 1);
             continue;
         }

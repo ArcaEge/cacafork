@@ -1,3 +1,4 @@
+import { decompress } from 'fzstd';
 import { extractKiCad } from './kicanvas/extract';
 import { readGerbers } from './gerber.js';
 import { decodeBomHtml } from './ibom/decode.js';
@@ -10,15 +11,31 @@ import { fillSheetNets } from '../viewer/src/boards/sheetNets.js';
 // for the viewer's worker.
 
 const decoder = new TextDecoder();
+// A file kept inside a KiCad one: base64 of zstd between two bars. They are long,
+// so they are taken out before the rest is read, and a number left in their place.
+const KEPT = /\(data\s+\|([^|]*)\|\s*\)/g;
 const HAS_BOARD = /\((footprint|module|segment|arc|via|zone|gr_\w+)\s/;
 
 // Files that turn out to be some other program's, with an ending they share.
 const other = (message) => Object.assign(new Error(message), { otherKind: true });
 
+// The files kept in a board, as bytes. One that can't be unpacked is left out.
+function unpacked(files, kept) {
+    const all = new Map();
+    for (const { name, data } of files) {
+        if (all.has(name) || !kept[data]) continue;
+        try {
+            all.set(name, decompress(Uint8Array.from(atob(kept[data].replace(/\s+/g, '')), (c) => c.charCodeAt(0))));
+        } catch { /* its part is then drawn as if it had none */ }
+    }
+    return [...all].map(([name, data]) => ({ name, data }));
+}
+
 // `files` are { name, bytes }: a board, a schematic and its sheets, by the
 // names they have for each other. The first is the one that was opened.
 export async function readKiCad(files) {
-    const sources = files.map(({ name, bytes }) => ({ name, text: decoder.decode(bytes) }));
+    const kept = [];
+    const sources = files.map(({ name, bytes }) => ({ name, text: decoder.decode(bytes).replace(KEPT, (all, data) => `(data "${kept.push(data) - 1}")`) }));
     const [opened] = sources;
     if (!opened.text.trim()) throw new Error('the file is empty');
     const legacy = sources.filter(({ text }) => isLegacySchematic(text) || isLegacyLibrary(text));
@@ -30,6 +47,7 @@ export async function readKiCad(files) {
         throw /\.sch$/i.test(opened.name) ? other("it isn't a KiCad schematic") : new Error("it isn't a KiCad file this preview can read");
     }
     const design = drawn.length ? await extractKiCad(drawn) : { board: null, schematic: null };
+    if (design.board?.embedded) design.board.embedded = unpacked(design.board.embedded, kept);
     if (!design.schematic && legacy.some(({ text }) => isLegacySchematic(text))) {
         design.schematic = readLegacySchematic(legacy, opened.name.replace(/\.[^.]+$/, ''));
     }

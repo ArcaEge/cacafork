@@ -6,6 +6,7 @@ import { boardOf, canPreview, isText, kindOf, mountFiles, previewEntry, progress
 import { fetchLink } from './fetch-link.js';
 import { fetchRepo } from './fetch-repo.js';
 import { filesPlugin, fromDrop, fromPicker } from './files-plugin.js';
+import { CREDIT, kicadModel } from './kicad-library.js';
 import { repoLink } from './repos.js';
 import './theme-choice.js';
 
@@ -21,6 +22,9 @@ const REPO_NOTES = 30;
 const progress = progressLine(at('status-text'));
 
 const unc = createUnc({ plugins: [filesPlugin], occtBase: new URL('occt/', document.baseURI).href, remember: true });
+
+// How a circuit board's parts get their 3D models.
+const partModels = { open: (bytes, name, options) => unc.open(bytes, { ...options, name }), library: kicadModel, credit: CREDIT };
 
 let shown = null;
 let opening = null;
@@ -123,7 +127,7 @@ async function show(files, signal, repo = null) {
     start.hidden = true;
     view.hidden = false;
     // Already the whole page, so no full-page button.
-    const options = { fullPage: false, starting: 'Opening…', renderText: (entry, text) => renderText(entry, text, entries) };
+    const options = { fullPage: false, starting: 'Opening…', renderText: (entry, text) => renderText(entry, text, entries), partModels };
     const one = entries.length === 1 ? entries[0] : null;
     view.classList.toggle('is-one', Boolean(one));
     if (one) {

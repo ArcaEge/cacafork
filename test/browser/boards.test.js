@@ -3,8 +3,8 @@ import { mkdir } from 'node:fs/promises';
 import { after, before, describe, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from '../../server/server.js';
-import { gerbers, ibomPage, kicadProject, oldSchematic } from '../boards.js';
-import { zipOf } from '../files.js';
+import { gerbers, ibomPage, kicadProject, modelOf, oldSchematic, vrmlBox, withModels } from '../boards.js';
+import { stepBox, zipOf } from '../files.js';
 
 // Circuit boards in a real browser: KiCad projects, Gerbers and interactive BOMs,
 // all made up by ../boards.js. Pictures of them go in test-results/.
@@ -27,7 +27,7 @@ after(async () => {
 });
 
 const file = (name, text) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
-const zip = (name, files) => file(name, zipOf(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]))));
+const zip = (name, files) => file(name, zipOf(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, typeof text === 'string' ? new TextEncoder().encode(text) : text]))));
 const picture = (page, name) => page.screenshot({ path: `${PICTURES}/${name}.png` });
 const summary = (page) => page.locator('.cad-file-summary').textContent();
 const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
@@ -86,6 +86,29 @@ describe('circuit boards', () => {
             await picture(page, `board-3d-${colorScheme}`);
             await done(page);
         }
+    });
+
+    test("a board's 3D models take their boxes' place, and KiCad's own are asked for by name", async () => {
+        const project = withModels(kicadProject(), {
+            'Resistor_SMD:R_0603_1608Metric': modelOf('${KIPRJMOD}/3d/r.step'),
+            'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm': modelOf('${KIPRJMOD}/3d/u.wrl'),
+            'LED_SMD:LED_0805_2012Metric': modelOf('${KICAD9_3DMODEL_DIR}/LED_SMD.3dshapes/LED_0805_2012Metric.step'),
+            'Capacitor_SMD:C_0603_1608Metric': modelOf('${KIPRJMOD}/3d/secret.step'),
+        });
+        const page = await visit(zip('blinky.zip', { ...project, '3d/r.step': stepBox([1.6, 0.8, 0.5]), '3d/u.wrl': vrmlBox([1, 1, 0.6], [1, 0, 0]) }));
+        const asked = [];
+        await page.route('https://gitlab.com/**', (route) => {
+            asked.push(decodeURIComponent(route.request().url()));
+            return route.fulfill({ body: Buffer.from(stepBox([2, 1.2, 0.8])), headers: { 'Access-Control-Allow-Origin': '*' } });
+        });
+        await press(page, '3D');
+        await drawn(page);
+        await page.getByText(/shown as .*box.* found\. KiCad's own models come from/).waitFor({ timeout: 60_000 });
+        assert.equal(asked.length, 1);
+        assert.match(asked[0], /LED_SMD\.3dshapes\/LED_0805_2012Metric\.step/);
+        await picture(page, 'board-3d-models');
+        page.away = page.away.filter((url) => !url.startsWith('https://gitlab.com/'));
+        await done(page);
     });
 
     test('Gerbers in a zip stack up, and copper says what it joins', async () => {
