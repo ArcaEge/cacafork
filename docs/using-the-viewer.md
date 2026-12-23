@@ -49,7 +49,7 @@ That leaves out the browsers that can only do it after a question:
 
 Where someone has already allowed the page to reach apps on their device, Chrome on a Mac and Firefox go through 3DxWare too.
 
-Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting and tilting turn the model with the view kept level. Tilting it sideways does nothing. The Fit button (the second) shows the whole model. Through 3DxWare, the speeds, directions, buttons and whether the view stays level are what is set there. A view it tilted stands up again once the mouse or the view cube turns it.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted stands up again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
 If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad`.
 

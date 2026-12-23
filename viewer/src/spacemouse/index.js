@@ -1,6 +1,7 @@
 import { connect } from './driver.js';
+import { follower, speedsOf } from './feel.js';
 import { padOf, wantsFit } from './gamepad.js';
-import { isStill, move, pushOf } from './view.js';
+import { move } from './view.js';
 
 export { leveller } from './view.js';
 
@@ -15,8 +16,9 @@ export { leveller } from './view.js';
 // The driver also turns the cap into wheel turns, in programs it thinks don't
 // know a SpaceMouse. They are dropped while it moves and this long after.
 const QUIET = 150;
-// How often to look at a cap that rests. One that moves is read every frame.
-const RESTING = 40;
+// How often to look at a cap that rests: about as often as it is read. One that
+// moves is looked at every frame.
+const RESTING = 16;
 // How long to look for the driver: a Mac without it never says so.
 const LOOK = 5000;
 
@@ -49,7 +51,9 @@ export function createSpaceMouse(page = globalThis) {
     const moving = (on) => { quietUntil = on ? Infinity : page.performance.now() + QUIET; };
 
     // ---- among the gamepads: the moves are worked out here ----
+    const speeds = follower();
     const rest = () => {
+        speeds.stop();
         if (moves) moving(false);
         moves = false;
     };
@@ -60,10 +64,11 @@ export function createSpaceMouse(page = globalThis) {
         // What wakes it again is `wake`.
         if (!pad) { rest(); return; }
         const fit = wantsFit(pad);
-        if (fit && !fitting) view.fit();
+        if (fit && !fitting) { speeds.stop(); view.fit(); }
         fitting = fit;
-        const push = pushOf(pad.axes);
-        if (isStill(push)) {
+        const asked = speedsOf(pad.axes);
+        // It goes on a moment after the cap is let go.
+        if (speeds.still && asked.every((speed) => !speed)) {
             rest();
             timer = page.setTimeout(() => look(page.performance.now()), RESTING);
             return;
@@ -78,7 +83,7 @@ export function createSpaceMouse(page = globalThis) {
         const seconds = Math.min(0.1, Math.max(0, time - last) / 1000);
         last = time;
         if (seconds) {
-            move(view, push, seconds);
+            move(view, speeds.next(asked, seconds), seconds);
             view.redraw();
         }
         frame = page.requestAnimationFrame(look);
