@@ -16,6 +16,10 @@ export { leveller } from './view.js';
 // The driver also turns the cap into wheel turns, in programs it thinks don't
 // know a SpaceMouse. They are dropped while it moves and this long after.
 const QUIET = 150;
+// How far the cap is pushed when someone is plainly using it. Less than that, as
+// under a hand lying on it, moves the view but takes nothing from the mouse: the
+// wheel, or a turn that the view cube started.
+const HELD = 0.04;
 // How often to look at a cap that rests: about as often as it is read. One that
 // moves is looked at every frame.
 const RESTING = 16;
@@ -51,7 +55,7 @@ export function createSpaceMouse(page = globalThis) {
     const { document, navigator } = page;
     const views = [];
     let [link, looking, lost, asked] = [null, false, false, false];
-    let [frame, timer, last, moves, fitting, quietUntil] = [0, 0, 0, false, false, 0];
+    let [frame, timer, last, moves, held, fitting, quietUntil] = [0, 0, 0, false, false, false, 0];
 
     // The view to move: not while another program is in front, as the cap is
     // for that one then.
@@ -60,9 +64,15 @@ export function createSpaceMouse(page = globalThis) {
 
     // ---- among the gamepads: the moves are worked out here ----
     const speeds = follower();
+    const hold = (on, view) => {
+        if (on === held) return;
+        held = on;
+        if (on) view.begin();
+        moving(on);
+    };
     const rest = () => {
         speeds.stop();
-        if (moves) moving(false);
+        hold(false);
         moves = false;
     };
     function look(time) {
@@ -81,11 +91,8 @@ export function createSpaceMouse(page = globalThis) {
             timer = page.setTimeout(() => look(page.performance.now()), RESTING);
             return;
         }
-        if (!moves) {
-            view.begin();
-            moving(true);
-            last = time;
-        }
+        hold(pad.axes.some((value) => Math.abs(value) > HELD), view);
+        if (!moves) last = time;
         moves = true;
         // A page that was held up doesn't jump.
         const seconds = Math.min(0.1, Math.max(0, time - last) / 1000);
