@@ -14,10 +14,11 @@ const SMALLER = /^(html|js|css|svg|wasm|txt|json)$/;
 
 // The page loads only its own files, but fetches whatever link is pasted.
 // OpenCascade makes functions from text as it starts, in a worker that has the
-// page's policy.
+// page's policy. The wss: address is 3Dconnexion's driver, on the visitor's own
+// computer: not every browser counts it in the star.
 const POLICY = [
     "default-src 'none'", "script-src 'self' blob: 'wasm-unsafe-eval' 'unsafe-eval'", "worker-src 'self' blob:", "style-src 'self'",
-    "font-src 'self'", "img-src 'self' blob: data:", 'media-src blob:', 'connect-src * blob:', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+    "font-src 'self'", "img-src 'self' blob: data:", 'media-src blob:', 'connect-src * wss://127.51.68.120:* blob:', "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 ].join('; ');
 
 // A picture only needs its own colours for light and dark.

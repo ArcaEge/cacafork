@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { decorate, el, showText } from '../dom.js';
+import { leveller, spaceMouseButton } from '../spacemouse/index.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
@@ -73,10 +74,28 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     }
     controls.addEventListener('change', render);
 
+    const caster = new THREE.Raycaster();
+    const whole = new THREE.Sphere(new THREE.Vector3(), Math.hypot(built.bounds.maxX - built.bounds.minX, built.bounds.maxY - built.bounds.minY) / 2);
+    // What a SpaceMouse moves.
+    const view = {
+        camera, target: controls.target, up: camera.up.clone(), element: host,
+        bounds: () => whole,
+        under(ray) {
+            caster.ray.copy(ray);
+            return caster.intersectObject(built.group, true)[0]?.point || null;
+        },
+        begin() { moved = true; level.stop(); },
+        redraw: render,
+        fit() { moved = false; see('angle'); },
+    };
+    const level = leveller(view, controls);
+
     let from = 'angle';
     // Far enough back for the whole board, clear of the list at the side.
     function see(where) {
         from = where;
+        level.stop();
+        camera.up.copy(view.up);
         const { width, height } = built.bounds.maxX ? { width: built.bounds.maxX * 2, height: built.bounds.maxY * 2 } : { width: size, height: size };
         const half = Math.tan((camera.fov * Math.PI) / 360);
         const away = Math.max(height / 2 / half, width / 2 / half / camera.aspect) * 1.2;
@@ -101,7 +120,6 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     });
     observer.observe(host);
 
-    const caster = new THREE.Raycaster();
     let down = null;
     renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; }, { signal });
     renderer.domElement.addEventListener('pointerup', (event) => {
@@ -190,8 +208,10 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     const tools = [
         plain('Top', 'From above', () => see('top')),
         plain('Bottom', 'From below', () => see('bottom')),
-        decorate(plain('Fit', 'The whole board, at an angle', () => { moved = false; see('angle'); }), icons.tools.fit),
+        decorate(plain('Fit', 'The whole board, at an angle', view.fit), icons.tools.fit),
     ];
+    const mouse = spaceMouseButton({ view, host, icon: icons.tools.spaceMouse, signal });
+    if (mouse) tools.push(mouse);
     if (built.pickable.length || reading) {
         const parts = toggle('Parts', 'Show or hide the parts', (on) => { parts.set(on); built.parts.visible = on; info.hidden = true; render(); });
         parts.set(true);

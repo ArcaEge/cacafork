@@ -35,6 +35,23 @@ Export, in the toolbar and under several selected, saves bodies as STEP, 3MF or 
 
 The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
 
+### SpaceMouse
+
+The SpaceMouse button in the toolbar, on designs and on circuit boards in 3D, connects a 3Dconnexion SpaceMouse. Someone presses it once: after that it connects by itself, until it is pressed again (kept in local storage as `cad-spacemouse`). The mouse, touch and keys go on working beside it. All the viewers on a page share one SpaceMouse, which moves the one last pointed at, and only while the page is in front.
+
+There are two ways to read one, and the button is only there in browsers that have either:
+
+| | Needs | Works in |
+| --- | --- | --- |
+| The browser itself (WebHID) | nothing installed; a page on https or localhost. Linux needs a udev rule that lets the user open the device | Chrome, Edge and others built on Chromium |
+| 3Dconnexion's driver | 3DxWare 10, running | any browser on Windows or a Mac |
+
+On a Mac the driver keeps the device from the browser, so it is tried first there, and the browser on Windows. Chrome may ask whether the page may reach apps on this device: that is the driver.
+
+Read by the browser, pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting and tilting turn the model with the view kept level. Tilting it sideways does nothing. The Fit button (the second) shows the whole model. Through the driver, the speeds, directions, buttons and whether the view stays level are what is set in 3DxWare. A view it tilted stands up again once the mouse or the view cube turns it.
+
+If your page has a Content-Security-Policy, the driver needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `hid` and `loopback-network`.
+
 ### While it opens
 
 The viewer says what is happening, with a bar under it if that takes more than a moment. Both come from the events your `open` passes to `onProgress`, which are unc's:

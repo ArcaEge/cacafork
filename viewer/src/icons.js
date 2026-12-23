@@ -88,6 +88,7 @@ const tools = {
     section: line('M2.5 3.5h11v9h-11zM2.5 12.5 8 7M5.5 12.5 8 10M2.5 9 8 3.5M8 1.5v13'),
     overhang: line('M2.5 13.5h6l5-8M8.5 13.5a3 3 0 0 1 1.7-2.6'),
     explode: line('M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z'),
+    spaceMouse: line('M4.5 9V5.2C4.5 3.7 6 2.8 8 2.8s3.5.9 3.5 2.4V9M2 13.2c0-2.6 2.4-4.2 6-4.2s6 1.6 6 4.2z'),
     list: line('M5.5 4h8M5.5 8h8M5.5 12h8', '<circle cx="2.8" cy="4" r=".9" fill="currentColor"/><circle cx="2.8" cy="8" r=".9" fill="currentColor"/><circle cx="2.8" cy="12" r=".9" fill="currentColor"/>'),
     measure: line('M2 10.5 10.5 2 14 5.5 5.5 14zM4.6 8 6 9.4M6.7 5.8 8.8 7.9M8.9 3.7l1.4 1.4'),
     fills: SVG('<path d="M2.5 2.5h11v11h-11z" fill="currentColor" opacity=".45"/>' + drawn('M2.5 2.5h11v11h-11z') + '<circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
