@@ -56,14 +56,14 @@ test('an order is at least the smallest one, in whole steps, at the price for th
     // Two rows of a part are one order.
     near(orderOf([{ part: 'C2', need: 4 }, { part: 'C2', need: 6 }], prices), 20, 20);
     const some = orderOf([{ part: 'C2', need: 1 }, { part: 'C3', need: 1 }, { part: 'C4', need: 1 }], prices);
-    assert.deepEqual([some.order, some.priced, some.without], [3, 1, ['C3', 'C4']]);
+    assert.deepEqual([some.order, [...some.parts], some.without], [3, [['C2', { each: 3, order: 3, left: null }]], ['C3', 'C4']]);
 });
 
 test('parts there are too few of to order are told apart from those with enough', () => {
     const at = (stock) => ({ min: 20, step: 20, stock, prices: [[20, 1]] });
     const prices = new Map([['C1', at(0)], ['C2', at(39)], ['C3', at(40)], ['C4', at(null)], ['C5', at(19)]]);
-    const { short } = orderOf([...['C1', 'C2', 'C3', 'C4'].map((part) => ({ part, need: 21 })), { part: 'C5', need: 1 }], prices);
-    assert.deepEqual([...short], [['C1', 0], ['C2', 39], ['C5', 19]]);
+    const { parts } = orderOf([...['C1', 'C2', 'C3', 'C4'].map((part) => ({ part, need: 21 })), { part: 'C5', need: 1 }], prices);
+    assert.deepEqual([...parts].map(([part, { left }]) => [part, left]), [['C1', 0], ['C2', 39], ['C3', null], ['C4', null], ['C5', 19]]);
 });
 test('the row is marked where the part is named', async () => {
     assert.equal((await rowsOf('Name,Link\na,https://www.lcsc.com/product-detail/C14663.html\n'))[0].column, 1);

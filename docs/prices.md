@@ -12,6 +12,8 @@ How many is the quantity column, or how many references the row has.
 
 LCSC sells most parts from a smallest order up, in steps, and for less apiece the more there are. The first amount is for an order that follows those rules. The second is only the quantities listed, at the same prices. Both are in US dollars, before shipping and tax. Parts with no price are counted and named.
 
+Each part has its price for one and what its row costs to order beside it, which add up to the total. When a part is in several rows, the first has the cost and the others say which row that is. None of it is copied with the table.
+
 A row is marked "Out of stock" when LCSC has none of its part, or "Only 30 left" when it has fewer than the order needs. The line above says how many parts that is. They stay in the total. Rows with a cost in the file aren't looked up, so they aren't marked.
 
 ## Where the prices come from
