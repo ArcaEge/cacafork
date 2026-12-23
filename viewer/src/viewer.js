@@ -16,6 +16,7 @@ import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
+import { leveller, spaceMouse } from './spacemouse/index.js';
 import { speedMenu } from './speed.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
@@ -32,6 +33,7 @@ import { standing, upLabel, waysUp } from './up.js';
 // gives.
 
 const mounted = new WeakSet();
+const UP = new THREE.Vector3(0, 1, 0);
 
 // Whether keys pressed there are for it. A slider has no use for letters.
 const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && target.type !== 'range') || target.isContentEditable;
@@ -259,6 +261,23 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
+        // What a SpaceMouse moves.
+        const probe = new THREE.Raycaster();
+        const view = {
+            up: UP, target: controls.target, element: stage,
+            get camera() { return camera; },
+            bounds: () => framed,
+            // Only worth finding when what is seen isn't the whole design.
+            under(ray) {
+                if (viewHeight() > framed.radius * 2) return null;
+                probe.ray.copy(ray);
+                return probe.intersectObjects(meshes, false).find(kept)?.point || null;
+            },
+            begin() { tween++; level.stop(); },
+            redraw: () => render(),
+            fit: () => fit(),
+        };
+        const level = leveller(view, controls);
 
         const model = new THREE.Group();
         three.add(model);
@@ -1306,6 +1325,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // From the given direction (the view's, with up as up), or the home view.
         function fit(direction) {
             tween++;
+            level.stop();
+            camera.up.copy(UP);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
             const from = (direction instanceof THREE.Vector3 ? direction : home).clone().normalize();
@@ -1581,6 +1602,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const dx = event.clientX - cubeDown.x;
             const dy = event.clientY - cubeDown.y;
             if (!cubeDown.dragged && Math.hypot(dx, dy) < 3) return;
+            if (!cubeDown.dragged) level.stand();
             cubeDown.dragged = true;
             cubeDown.x = event.clientX;
             cubeDown.y = event.clientY;
@@ -1630,6 +1652,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const turn = new THREE.Quaternion().setFromUnitVectors(from, to);
             const start = performance.now();
             const id = ++tween;
+            level.stand();
             const step = (now) => {
                 if (id !== tween) return;
                 const t = Math.min(1, (now - start) / 300);
@@ -2568,6 +2591,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         cleanups.push(() => observer.disconnect());
         resize();
         fit(from);
+        spaceMouse(view, stop.signal);
 
         // What each face is exactly (a cylinder of this radius, ...), for
         // measuring, worked out once the design is on screen.
