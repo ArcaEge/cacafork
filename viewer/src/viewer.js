@@ -16,7 +16,7 @@ import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
-import { leveller, spaceMouseButton } from './spacemouse/index.js';
+import { leveller, spaceMouse } from './spacemouse/index.js';
 import { speedMenu } from './speed.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
@@ -2586,14 +2586,12 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             sizeOrthographic(orthographic.top);
             render();
         }
-        const mouse = spaceMouseButton({ view, host: stage, icon: icons.tools.spaceMouse, signal: stop.signal });
-        if (mouse) tools.insertBefore(mouse, fullButton);
-
         const observer = new ResizeObserver(resize);
         observer.observe(stage);
         cleanups.push(() => observer.disconnect());
         resize();
         fit(from);
+        spaceMouse(view, stop.signal);
 
         // What each face is exactly (a cylinder of this radius, ...), for
         // measuring, worked out once the design is on screen.

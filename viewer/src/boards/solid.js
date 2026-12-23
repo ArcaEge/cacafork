@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { decorate, el, showText } from '../dom.js';
-import { leveller, spaceMouseButton } from '../spacemouse/index.js';
+import { leveller, spaceMouse } from '../spacemouse/index.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
@@ -89,6 +89,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         fit() { moved = false; see('angle'); },
     };
     const level = leveller(view, controls);
+    spaceMouse(view, signal);
 
     let from = 'angle';
     // Far enough back for the whole board, clear of the list at the side.
@@ -210,8 +211,6 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         plain('Bottom', 'From below', () => see('bottom')),
         decorate(plain('Fit', 'The whole board, at an angle', view.fit), icons.tools.fit),
     ];
-    const mouse = spaceMouseButton({ view, host, icon: icons.tools.spaceMouse, signal });
-    if (mouse) tools.push(mouse);
     if (built.pickable.length || reading) {
         const parts = toggle('Parts', 'Show or hide the parts', (on) => { parts.set(on); built.parts.visible = on; info.hidden = true; render(); });
         parts.set(true);

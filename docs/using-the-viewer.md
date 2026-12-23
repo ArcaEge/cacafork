@@ -37,20 +37,21 @@ The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide
 
 ### SpaceMouse
 
-The SpaceMouse button in the toolbar, on designs and on circuit boards in 3D, connects a 3Dconnexion SpaceMouse. Someone presses it once: after that it connects by itself, until it is pressed again (kept in local storage as `cad-spacemouse`). The mouse, touch and keys go on working beside it. All the viewers on a page share one SpaceMouse, which moves the one last pointed at, and only while the page is in front.
+A 3Dconnexion SpaceMouse that is plugged in moves the 3D view, of designs and of circuit boards. There is nothing to press or set, and the browser never asks anything. The mouse, touch and keys go on working beside it. All the viewers on a page share one SpaceMouse, which moves the one last pointed at, and only while the page is in front.
 
-There are two ways to read one, and the button is only there in browsers that have either:
+That leaves out the browsers that can only do it after a question:
 
-| | Needs | Works in |
-| --- | --- | --- |
-| The browser itself (WebHID) | nothing installed; a page on https or localhost. Linux needs a udev rule that lets the user open the device | Chrome, Edge and others built on Chromium |
-| 3Dconnexion's driver | 3DxWare 10, running | any browser on Windows or a Mac |
+| | Works in |
+| --- | --- |
+| Chrome, Edge and others built on Chromium | Windows, and a Mac without 3DxWare, 3Dconnexion's driver. On a Mac 3DxWare keeps the device from the browser, and Chrome asks before a page may reach 3DxWare. On Linux it depends on whether the system counts the device as a joystick, which most don't |
+| Safari | a Mac with 3DxWare 10 running |
+| Firefox | nowhere by itself: it doesn't list a SpaceMouse, and asks before a page may reach 3DxWare |
 
-On a Mac the driver keeps the device from the browser, so it is tried first there, and the browser on Windows. Chrome may ask whether the page may reach apps on this device: that is the driver.
+Where someone has already allowed the page to reach apps on their device, Chrome on a Mac and Firefox go through 3DxWare too.
 
-Read by the browser, pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting and tilting turn the model with the view kept level. Tilting it sideways does nothing. The Fit button (the second) shows the whole model. Through the driver, the speeds, directions, buttons and whether the view stays level are what is set in 3DxWare. A view it tilted stands up again once the mouse or the view cube turns it.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting and tilting turn the model with the view kept level. Tilting it sideways does nothing. The Fit button (the second) shows the whole model. Through 3DxWare, the speeds, directions, buttons and whether the view stays level are what is set there. A view it tilted stands up again once the mouse or the view cube turns it.
 
-If your page has a Content-Security-Policy, the driver needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `hid` and `loopback-network`.
+If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad`.
 
 ### While it opens
 

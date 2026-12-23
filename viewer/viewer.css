@@ -441,29 +441,6 @@ html.cad-locked { overflow: hidden; }
     pointer-events: none;
 }
 .cad-root .cad-step-note[hidden] { display: none; }
-/* What the SpaceMouse button has to say, in the middle near the bottom. */
-.cad-root .cad-mouse.is-working .cad-icon { opacity: .4; }
-.cad-root .cad-mouse-note {
-    position: absolute;
-    z-index: 5;
-    left: 50%;
-    bottom: calc(44 * var(--px));
-    transform: translateX(-50%);
-    box-sizing: border-box;
-    width: max-content;
-    max-width: min(380 * var(--px), calc(100cqw - 16 * var(--px)));
-    margin: 0;
-    padding: calc(6 * var(--px)) calc(12 * var(--px));
-    border: 1px solid var(--cad-line);
-    border-radius: 4px;
-    background: var(--cad-panel-solid);
-    box-shadow: var(--cad-shadow);
-    color: var(--cad-ink);
-    font-size: calc(12 * var(--px));
-    text-align: center;
-    pointer-events: none;
-}
-.cad-root .cad-mouse-note:empty { display: none; }
 /* How an export is going, and what came of it. */
 .cad-root .cad-export-note {
     position: absolute;

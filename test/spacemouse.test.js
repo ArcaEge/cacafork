@@ -5,8 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { connect } from '../viewer/src/spacemouse/driver.js';
-import { readReport } from '../viewer/src/spacemouse/hid.js';
-import { createSpaceMouse, waysOf } from '../viewer/src/spacemouse/index.js';
+import { isSpaceMouse } from '../viewer/src/spacemouse/gamepad.js';
+import { createSpaceMouse, mayReachDriver } from '../viewer/src/spacemouse/index.js';
 import { heightOf, isStill, leveller, move, pushOf } from '../viewer/src/spacemouse/view.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
@@ -33,16 +33,17 @@ const facing = ({ camera, target }) => camera.position.clone().sub(target).norma
 const STILL = { right: 0, up: 0, nearer: 0, pitch: 0, twist: 0 };
 const KINDS = [['orthographic', false], ['perspective', true]];
 
-test('reads the axes in one report or two, and the buttons', () => {
-    const data = (...numbers) => new DataView(Int16Array.from(numbers).buffer);
-    const axes = [0, 0, 0, 0, 0, 0];
-    assert.equal(readReport(1, data(350, -175, 0), axes), null);
-    assert.equal(readReport(2, data(0, 0, -700), axes), null);
-    assert.deepEqual(axes, [1, -0.5, 0, 0, 0, -1]);
-    readReport(1, data(0, 0, 35, 70, 105, 140), axes);
-    assert.deepEqual(axes, [0, 0, 0.1, 0.2, 0.3, 0.4]);
-    assert.deepEqual(readReport(3, new DataView(Uint8Array.of(0b10, 1).buffer), axes), [2, 9]);
-    assert.equal(readReport(23, data(1), axes), null);
+const padNamed = (id, more = {}) => ({ id, connected: true, axes: [0, 0, 0, 0, 0, 0], buttons: [], ...more });
+
+test('tells a SpaceMouse from other gamepads', () => {
+    for (const id of ['SpaceMouse Compact (Vendor: 256f Product: c635)', 'SpaceNavigator (Vendor: 046d Product: c626)',
+        '3Dconnexion Universal Receiver (Vendor: 256F Product: C652)', '46d-c626-3Dconnexion SpaceNavigator']) assert.ok(isSpaceMouse(padNamed(id)), id);
+    for (const id of ['Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', 'Logitech Dual Action (Vendor: 046d Product: c216)',
+        'Xbox 360 Controller (XInput STANDARD GAMEPAD)', '046d-c21d-Logitech Gamepad F310', 'SpaceMouse', '']) assert.ok(!isSpaceMouse(padNamed(id)), id);
+    const id = 'SpaceMouse Compact (Vendor: 256f Product: c635)';
+    assert.ok(!isSpaceMouse(padNamed(id, { connected: false })));
+    assert.ok(!isSpaceMouse(padNamed(id, { axes: [0, 0] })));
+    assert.ok(!isSpaceMouse(null));
 });
 
 test('the model goes the way the cap is pushed', () => {
@@ -113,15 +114,23 @@ for (const up of [[0, 1, 0], [0, 0, 1]]) {
     });
 }
 
-test('ways to read one', () => {
-    const hid = {};
-    assert.deepEqual(waysOf({ hid, userAgentData: { platform: 'macOS' } }), ['driver', 'hid']);
-    assert.deepEqual(waysOf({ hid, userAgentData: { platform: 'Windows' } }), ['hid', 'driver']);
-    assert.deepEqual(waysOf({ platform: 'Win32', maxTouchPoints: 10 }), ['driver']);
-    assert.deepEqual(waysOf({ platform: 'MacIntel' }), ['driver']);
-    assert.deepEqual(waysOf({ platform: 'MacIntel', maxTouchPoints: 5 }), []);
-    assert.deepEqual(waysOf({ hid, platform: 'Linux x86_64' }), ['hid']);
-    assert.deepEqual(waysOf({ platform: 'Linux x86_64' }), []);
+test('looks for the driver only where the browser asks nobody anything', async () => {
+    const permissions = (state) => ({ query: async ({ name }) => { assert.equal(name, 'loopback-network'); return { state }; } });
+    const unknown = { query: async () => { throw new TypeError('no such permission'); } };
+    const safari = { platform: 'MacIntel', vendor: 'Apple Computer, Inc.', permissions: unknown };
+    const firefox = { platform: 'Win32', vendor: '' };
+    const chrome = { platform: 'MacIntel', userAgentData: { platform: 'macOS' }, vendor: 'Google Inc.' };
+    assert.equal(await mayReachDriver(safari), true);
+    assert.equal(await mayReachDriver({ ...safari, maxTouchPoints: 5 }), false); // an iPad
+    for (const browser of [firefox, { ...firefox, platform: 'MacIntel' }, chrome]) {
+        for (const state of ['prompt', 'denied']) assert.equal(await mayReachDriver({ ...browser, permissions: permissions(state) }), false);
+        assert.equal(await mayReachDriver({ ...browser, permissions: unknown }), false);
+        assert.equal(await mayReachDriver(browser), false);
+        assert.equal(await mayReachDriver({ ...browser, permissions: permissions('granted') }), true);
+    }
+    // Neither needs it: one lists the device, and the other has no driver.
+    assert.equal(await mayReachDriver({ userAgentData: { platform: 'Windows' }, permissions: permissions('granted') }), false);
+    assert.equal(await mayReachDriver({ platform: 'Linux x86_64', permissions: permissions('granted') }), false);
 });
 
 // ---- 3Dconnexion's driver ----
@@ -300,35 +309,29 @@ test('a view the driver tilted stands up again once something else turns it', as
     assert.ok(view.camera.up.equals(view.up));
 });
 
-// ---- the button ----
+// ---- on the page ----
 
-class FakeDevice extends EventTarget {
-    constructor(more = {}) { super(); Object.assign(this, { vendorId: 0x256f, productId: 0xc635, opened: false, collections: [{ usagePage: 1, usage: 8 }], ...more }); }
-    async open() { if (this.refuses) throw new Error('refused'); this.opened = true; }
-    async close() { this.opened = false; }
-    report(reportId, data) { this.dispatchEvent(Object.assign(new Event('inputreport'), { reportId, data: new DataView(data.buffer) })); }
-}
-function browser({ platform = 'Linux x86_64', picks = null, allowed = [], active = true, driver = false, saved = null } = {}) {
-    const hid = picks && Object.assign(new EventTarget(), {
-        asked: 0, allowed,
-        getDevices: async () => hid.allowed,
-        async requestDevice() { hid.asked++; hid.allowed = picks; return picks; },
-    });
-    const kept = new Map(saved ? [['cad-spacemouse', saved]] : []);
+const safari = { platform: 'MacIntel', vendor: 'Apple Computer, Inc.' };
+function browser({ driver = false, ...navigator } = {}) {
     const document = Object.assign(new EventTarget(), { front: true, hidden: false, hasFocus: () => document.front });
+    const timers = new Set();
     const page = Object.assign(new EventTarget(), pageOf(), {
-        document, kept,
-        navigator: { platform, ...(hid && { hid }), userActivation: { isActive: active } },
-        localStorage: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) },
+        document, pads: [], timers,
+        navigator: { platform: 'Win32', getGamepads: () => page.pads, ...navigator },
+        setTimeout(step, ms) { const id = setTimeout(() => { timers.delete(id); step(); }, ms); timers.add(id); return id; },
+        clearTimeout(id) { timers.delete(id); clearTimeout(id); },
     });
-    if (!driver) page.fetch = async () => { throw new TypeError('refused'); };
-    const mouse = createSpaceMouse(page);
-    const said = [];
-    const gone = new AbortController();
-    mouse.watch((state, words) => said.push([state, words]), gone.signal);
-    return { page, hid, mouse, said, gone, now: () => said.at(-1) };
+    if (!driver) page.fetch = async () => assert.fail('looked for the driver');
+    const listen = page.addEventListener.bind(page);
+    page.addEventListener = (type, heard, options) => { if (type === 'wheel') page.wheel = heard; listen(type, heard, options); };
+    return { page, mouse: createSpaceMouse(page), gone: new AbortController() };
 }
-const push = (device, ...axes) => device.report(1, Int16Array.from(axes));
+function plugIn(page, axes = [0, 0, 0, 0, 0, 0]) {
+    const pad = padNamed('SpaceMouse Compact (Vendor: 256f Product: c635)', { axes, buttons: [{ pressed: false }, { pressed: false }] });
+    page.pads = [null, pad];
+    page.dispatchEvent(new Event('gamepadconnected'));
+    return pad;
+}
 const wheel = (page, target) => {
     const event = new Event('wheel', { cancelable: true });
     Object.defineProperty(event, 'target', { value: target });
@@ -337,139 +340,103 @@ const wheel = (page, target) => {
     return event.defaultPrevented;
 };
 
-test('nothing is asked of the browser until the button is pressed', async () => {
-    const { page, hid, mouse, gone, now } = browser({ picks: [new FakeDevice()], platform: 'Win32' });
-    page.fetch = () => assert.fail('looked for the driver');
-    mouse.attach(viewOf(), gone.signal);
-    await wait(5);
-    assert.equal(hid.asked, 0);
-    assert.deepEqual(now(), ['off', '']);
-});
-
-test('one read by the browser moves the view, while the page is in front', async () => {
-    const device = new FakeDevice();
-    const { page, mouse, gone, now } = browser({ picks: [device] });
-    const listen = page.addEventListener.bind(page);
-    page.addEventListener = (type, heard, options) => { if (type === 'wheel') page.wheel = heard; listen(type, heard, options); };
+test('nothing runs for people without one, or with another gamepad', async () => {
+    const { page, mouse, gone } = browser();
     const view = viewOf();
     mouse.attach(view, gone.signal);
-    mouse.press();
-    await wait(5);
-    assert.equal(now()[0], 'on');
-    assert.match(now()[1], /connected/);
-    assert.equal(page.kept.get('cad-spacemouse'), 'hid');
+    page.pads = [padNamed('Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)', { axes: [1, 1, 1, 1, 1, 1] })];
+    page.dispatchEvent(new Event('gamepadconnected'));
+    await wait(60);
+    assert.equal(page.frames.length + page.timers.size, 0);
+    assert.deepEqual(view.log, []);
+    assert.equal(wheel(page, 'inside'), false);
+});
 
-    push(device, 350, 0, 0, 0, 0, 0);
+test('one that is plugged in moves the view, while the page is in front', async () => {
+    const { page, mouse, gone } = browser();
+    const view = viewOf();
+    mouse.attach(view, gone.signal);
+    const pad = plugIn(page, [1, 0, 0, 0, 0, 0]);
     assert.deepEqual(view.log, ['begin']);
-    assert.deepEqual(now(), ['on', '']); // it is read, so the hint goes
     page.draw(100);
     page.draw(100);
     near(view.target.x, -8 * 0.2);
     // The driver's wheel turns are dropped in the view, and only there.
     assert.equal(wheel(page, 'inside'), true);
     assert.equal(wheel(page, 'outside'), false);
-    push(device, 0, 0, 0, 0, 0, 0);
+    pad.axes = [0.01, 0, -0.02, 0, 0, 0];
     page.draw();
     assert.equal(page.frames.length, 0);
     assert.equal(wheel(page, 'inside'), true);
     page.draw(200);
     assert.equal(wheel(page, 'inside'), false);
 
-    // Fusion is in front: the cap is for that.
-    const x = view.target.x;
-    page.document.front = false;
-    push(device, 350, 0, 0, 0, 0, 0);
+    // At rest it is looked at now and then, and nothing is drawn.
+    const drawn = view.log.length;
+    await wait(100);
+    assert.equal(page.frames.length, 0);
+    assert.equal(view.log.length, drawn);
+    pad.axes = [0, 1, 0, 0, 0, 0];
+    await wait(60);
     page.draw(100);
-    near(view.target.x, x);
-    page.document.front = true;
-    device.report(3, Uint8Array.of(2));
-    device.report(3, Uint8Array.of(2));
-    assert.equal(view.log.filter((what) => what === 'fit').length, 1);
+    assert.ok(view.camera.zoom > 1);
 
-    // Going to another program with the cap held stops it.
-    push(device, 0, 350, 0, 0, 0, 0);
-    page.draw(100);
+    // Going to another program with the cap held stops it: the cap is for that.
     page.document.front = false;
     page.dispatchEvent(new Event('blur'));
-    page.draw();
-    assert.equal(page.frames.length, 0);
+    page.draw(100);
+    const { zoom } = view.camera;
+    await wait(60);
+    assert.equal(page.frames.length + page.timers.size, 0);
+    assert.equal(view.camera.zoom, zoom);
+    page.document.front = true;
+    page.dispatchEvent(new Event('focus'));
+    page.draw(100);
+    assert.ok(view.camera.zoom > zoom);
 
-    mouse.press();
-    assert.deepEqual(now(), ['off', '']);
-    assert.equal(device.opened, false);
-    assert.equal(page.kept.size, 0);
+    // The Fit button counts once however long it is held.
+    pad.axes = [0, 0, 0, 0, 0, 0];
+    pad.buttons[1].pressed = true;
+    page.draw();
+    await wait(100);
+    assert.equal(view.log.filter((what) => what === 'fit').length, 1);
+
+    // Unplugged, and plugged in again.
+    pad.connected = false;
+    await wait(60);
+    assert.equal(page.frames.length + page.timers.size, 0);
+    plugIn(page, [1, 0, 0, 0, 0, 0]);
+    assert.equal(view.log.at(-1), 'begin');
+    gone.abort();
 });
 
 test('it moves the view last pointed at, and lets go of one that closes', async () => {
-    const device = new FakeDevice();
-    const { page, mouse } = browser({ picks: [device] });
+    const { page, mouse } = browser();
+    const pad = plugIn(page);
     const [one, two] = [viewOf(), viewOf()];
     const closes = [new AbortController(), new AbortController()];
     mouse.attach(one, closes[0].signal);
     mouse.attach(two, closes[1].signal);
-    mouse.press();
-    await wait(5);
-    const nudge = () => { push(device, 350, 0, 0, 0, 0, 0); page.draw(); push(device, 0, 0, 0, 0, 0, 0); page.draw(); };
-    nudge();
+    const nudge = async () => { pad.axes = [1, 0, 0, 0, 0, 0]; await wait(60); page.draw(); pad.axes = [0, 0, 0, 0, 0, 0]; page.draw(); };
+    await nudge();
     assert.deepEqual([one.log.length > 0, two.log.length > 0], [false, true]);
     one.element.dispatchEvent(new Event('pointerenter'));
-    nudge();
+    await nudge();
     assert.ok(one.log.length > 0);
     const before = two.log.length;
     closes[0].abort();
-    nudge();
+    await nudge();
     assert.ok(two.log.length > before);
     closes[1].abort();
-    nudge();
+    await wait(60);
+    assert.equal(page.frames.length + page.timers.size, 0);
 });
 
-test('connects by itself the next time, and when it is plugged in again', async () => {
-    const device = new FakeDevice();
-    const { hid, mouse, gone, now } = browser({ picks: [device], allowed: [device], saved: 'hid' });
-    mouse.attach(viewOf(), gone.signal);
-    await wait(5);
-    assert.deepEqual(now(), ['on', '']);
-    assert.equal(hid.asked, 0);
-    hid.dispatchEvent(Object.assign(new Event('disconnect'), { device }));
-    assert.deepEqual(now(), ['off', 'Your SpaceMouse was unplugged.']);
-    hid.dispatchEvent(Object.assign(new Event('connect'), { device }));
-    await wait(5);
-    assert.equal(now()[0], 'on');
-});
-
-test('says what to do when it cannot be read', async () => {
-    const press = async (options) => {
-        const all = browser(options);
-        all.mouse.attach(viewOf(), all.gone.signal);
-        all.mouse.press();
-        await wait(5);
-        assert.equal(all.now()[0], 'off');
-        return all;
-    };
-    assert.match((await press({ picks: [] })).now()[1], /No SpaceMouse was picked/);
-    assert.match((await press({ picks: [new FakeDevice({ refuses: true })] })).now()[1], /udev/);
-    assert.match((await press({ picks: [new FakeDevice({ refuses: true })], platform: 'Win32' })).now()[1], /Quit whatever else/);
-    assert.match((await press({ platform: 'MacIntel' })).now()[1], /3DxWare.*Chrome and Edge/);
-    // An ordinary mouse from the same maker isn't one.
-    assert.match((await press({ picks: [new FakeDevice({ collections: [{ usagePage: 1, usage: 2 }] })] })).now()[1], /No SpaceMouse/);
-    // The look for the driver outlasted the click, so it takes another.
-    const mac = await press({ picks: [new FakeDevice()], platform: 'MacIntel', active: false });
-    assert.match(mac.now()[1], /Press the button again/);
-    mac.page.navigator.userActivation.isActive = true;
-    mac.page.fetch = () => assert.fail('looked for the driver again');
-    mac.mouse.press();
-    await wait(5);
-    assert.equal(mac.now()[0], 'on');
-});
-
-test('through the driver, where the browser cannot read one', async () => {
-    const { page, mouse, gone, now } = browser({ platform: 'Win32', driver: true });
+test('through the driver, with nothing pressed', async () => {
+    const { page, mouse, gone } = browser({ driver: true, ...safari });
     const view = viewOf();
     mouse.attach(view, gone.signal);
-    mouse.press();
     await wait(5);
-    assert.equal(now()[0], 'on');
-    assert.equal(page.kept.get('cad-spacemouse'), 'driver');
     const driver = FakeDriver.last;
     assert.ok(driver.updates().some(({ focus }) => focus === true));
     page.document.front = false;
@@ -477,18 +444,39 @@ test('through the driver, where the browser cannot read one', async () => {
     assert.equal(driver.updates().at(-1).focus, false);
     page.document.front = true;
     page.dispatchEvent(new Event('focus'));
-    assert.ok(driver.updates().some(({ focus }) => focus === true));
     await driver.write('motion', true);
-    assert.deepEqual(now(), ['on', '']);
+    assert.deepEqual(view.log, ['begin']);
+    assert.equal(wheel(page, 'inside'), true);
+
+    // One that is also listed doesn't move it twice.
+    plugIn(page, [1, 0, 0, 0, 0, 0]);
+    page.draw(100);
+    near(view.target.x, 0);
 
     // It stops, and is found again when the page next comes to the front.
     driver.close();
-    assert.match(now()[1], /stopped/);
     page.dispatchEvent(new Event('focus'));
     await wait(5);
-    assert.equal(now()[0], 'on');
     assert.notEqual(FakeDriver.last, driver);
-    mouse.press();
-    assert.equal(FakeDriver.last.readyState, 3);
-    assert.deepEqual(now(), ['off', '']);
+    assert.equal(FakeDriver.last.readyState, 1);
+    page.pads = [];
+    gone.abort();
+    assert.equal(FakeDriver.last.updates().at(-1).focus, false);
+    FakeDriver.last.close();
+});
+
+test('no driver there is not worth a word', async (t) => {
+    const warned = ['log', 'warn', 'error'].map((how) => t.mock.method(console, how));
+    const { page, mouse, gone } = browser({ driver: true, ...safari });
+    let looked = 0;
+    page.fetch = async () => { looked++; throw new TypeError('refused'); };
+    mouse.attach(viewOf(), gone.signal);
+    await wait(5);
+    assert.equal(looked, 1);
+    // It isn't looked for again each time the page comes to the front.
+    page.dispatchEvent(new Event('focus'));
+    await wait(5);
+    assert.equal(looked, 1);
+    assert.equal(page.timers.size, 0);
+    assert.ok(warned.every(({ mock }) => mock.callCount() === 0));
 });

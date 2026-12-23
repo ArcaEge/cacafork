@@ -1,7 +1,7 @@
 import { affineOf, boundsOf, extentsOf, fovOf, frustumOf, hitOf, place } from './view.js';
 
-// A SpaceMouse through 3Dconnexion's own driver, 3DxWare, which Firefox and
-// Safari need, and Chrome too on a Mac, where the driver keeps the device to
+// A SpaceMouse through 3Dconnexion's own driver, 3DxWare, for browsers that
+// don't list one themselves, and on a Mac, where the driver keeps the device to
 // itself. It runs a small server on this computer that web pages may use.
 //
 // 3Dconnexion's script for it can't be shipped with caca, as its licence
