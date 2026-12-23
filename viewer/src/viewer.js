@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
 import { choices } from './choices.js';
-import { componentSwitch } from './components.js';
+import { componentSwitch, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
@@ -1229,6 +1229,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const bodyLists = [];
         const componentNodes = [];
         const switches = [];
+        const off = startsOff(components);
         components.forEach((component, index) => {
             const group = new THREE.Group();
             model.add(group);
@@ -1241,6 +1242,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 copies.set(name, (copies.get(name) || 0) + 1);
                 // A FreeCAD part has a label of its own and no copies.
                 switches[index] = componentSwitch(group, switches[component.parent]);
+                if (off[index]) switches[index].visible = false;
                 const node = entry({ label: component.label || `${name}:${copies.get(name)}`, icon: icons.tree.component, object: switches[index], onChange: changed,
                     onSelect: () => select(group), open: false });
                 rows.set(group, node.row);

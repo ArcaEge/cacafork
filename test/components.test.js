@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { componentSwitch } from '../viewer/src/components.js';
+import { componentSwitch, startsOff } from '../viewer/src/components.js';
 
 it('hides what is inside a hidden component, and brings back what was shown', () => {
     const [arm, hand, thumb, base] = [{}, {}, {}, {}];
@@ -19,4 +19,13 @@ it('hides what is inside a hidden component, and brings back what was shown', ()
     middle.visible = false;
     inner.visible = true;
     assert.deepEqual(seen(), [true, false, false, true]);
+});
+
+it('starts with what was hidden in the file switched off, if anything else is left to see', () => {
+    const part = (more = {}) => ({ bodies: [{}], parent: null, ...more });
+    const design = [{ bodies: [] }, part(), part({ off: true }), part({ parent: 2 })];
+    assert.deepEqual(startsOff(design), [false, false, true, false]);
+    // The only part left is inside the hidden one.
+    assert.deepEqual(startsOff([design[0], { bodies: [] }, ...design.slice(2)]), [false, false, false, false]);
+    assert.deepEqual(startsOff([part({ parent: 1 }), part({ parent: 0, off: true })]), [false, false]);
 });
