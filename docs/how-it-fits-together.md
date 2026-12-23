@@ -7,7 +7,7 @@ viewer/        draws what unc gives, inside any element
   ↑
 site/          ways to open a file, and the page around the viewer
   ↑
-server/        serves the built site, and fetches links browsers can't
+server/        serves the built site, and fetches links and prices browsers can't
 ```
 
 Each part knows only the one above it. atlantis uses `viewer/` with its own page and its own server.
@@ -49,6 +49,7 @@ An `ibom.html` is a page with scripts from whoever made it. It is never run: its
 - `icon.svg`, and `public/` beside `src/`: the icon, and the pictures for a link to caca and a phone's home screen. The link's picture has caca.arcaege.dev in its address in `index.html`, so change that if you host your own
 - `text.js`, `markdown.js`, `callouts.js`, `highlight.js`: Markdown laid out, and code in colours with its lines numbered. Loaded when such a file is opened. Markdown is sanitised, as it can hold any HTML
 - `cost.js`: what a parts list adds up to, by the names of its cost and quantity columns
+- `lcsc.js`: the LCSC parts in it, and what those with no cost come to at LCSC's prices ([prices.md](prices.md))
 - `table.js`, `csv.js`: a CSV or TSV as a table, loaded when one is opened. `csv.js` finds the rows, what separates the cells, how wide the columns are and the web addresses, and doesn't touch the page. `table.js` draws only the rows near the view, so a long file opens as fast as a short one. A row is read from the text when it is drawn. Only `http` and `https` addresses are links
 - `file-list.js`: the draggable edge of the list of files
 - `files-plugin.js`: files from a picker or a drop as a unc plugin, so that together they behave like a zip's
@@ -64,4 +65,4 @@ OpenCascade (7.6 MB, for FreeCAD, STEP, IGES and BREP) is copied into the built 
 
 ## The server
 
-`static.js` reads the built site once and serves it. `proxy.js` is described in [proxy.md](proxy.md). Neither uses anything but Node.
+`static.js` reads the built site once and serves it. `proxy.js` is described in [proxy.md](proxy.md) and `lcsc.js` in [prices.md](prices.md). None uses anything but Node.

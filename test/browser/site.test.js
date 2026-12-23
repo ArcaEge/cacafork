@@ -3,6 +3,7 @@ import http from 'node:http';
 import { mkdir, readFile } from 'node:fs/promises';
 import { after, before, describe, test } from 'node:test';
 import { chromium } from 'playwright';
+import { createLcsc } from '../../server/lcsc.js';
 import { createProxy } from '../../server/proxy.js';
 import { createServer } from '../../server/server.js';
 import { dxfCircle, glbBox, mtl, objBox, stepBox, stlBox, threemfBox, zipOf } from '../files.js';
@@ -47,7 +48,12 @@ before(async () => {
         else response.writeHead(404, headers).end();
     });
     filesPort = await listen(files);
-    server = await createServer({ proxy: createProxy({ isPublic: (address) => address === '127.0.0.1', ports: [String(filesPort)] }) });
+    // Stands in for LCSC, which has no C404.
+    const lcsc = createLcsc({ fetch: async (address) => {
+        const part = new URL(address).searchParams.get('productCode');
+        return Response.json({ code: 200, result: part === 'C404' ? null : { productCode: part, minBuyNumber: 20, split: 20, productPriceList: [{ ladder: 20, usdPrice: 0.05 }] } });
+    } });
+    server = await createServer({ lcsc, proxy: createProxy({ isPublic: (address) => address === '127.0.0.1', ports: [String(filesPort)] }) });
     home = `http://127.0.0.1:${await listen(server)}/`;
     browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 });
@@ -264,6 +270,15 @@ describe('opening files', () => {
         const line = page.locator('.csv-cost');
         await line.waitFor();
         assert.equal(await line.textContent(), 'Adds up to $10.50 from the Cost column (Quantity × Cost gives $25.00) across 2 rows.');
+        await page.context().close();
+    });
+
+    test('LCSC parts with no cost are looked up', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', file('bom.csv', 'Reference,Qty,Supplier Part\n"C1,C2",2,C96446\nR1,1,C404\n'));
+        await page.locator('.csv-lcsc strong').waitFor();
+        assert.equal(await page.locator('.csv-lcsc').textContent(), 'US$1.00 at LCSC for 1 of 2 parts, with its minimum quantities. Just the quantities listed come to US$0.10. No price for C404. Prices are before shipping and tax.');
+        await picture(page, 'csv-lcsc');
         await page.context().close();
     });
 

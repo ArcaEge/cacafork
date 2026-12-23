@@ -10,7 +10,7 @@ const cost = async (text) => {
 
 test('a cost column is added up, and what the quantities make of it', async () => {
     const found = await cost('Part,Quantity,Cost\nMotor,2,$10.00\nScrew,10,$0.50\nPostage,,$4.00\n');
-    assert.deepEqual(found, { total: 14.5, from: ['Cost'], other: { total: 29, from: ['Quantity', 'Cost'] }, rows: 3, symbol: '$', after: false });
+    assert.deepEqual(found, { total: 14.5, from: ['Cost'], other: { total: 29, from: ['Quantity', 'Cost'] }, rows: 3, costed: new Set([1, 2, 3]), symbol: '$', after: false });
 });
 
 test('a unit price is only added up by the quantity', async () => {

@@ -1,5 +1,6 @@
 import { costOf, money } from './cost.js';
 import { layoutOf, linksIn, readTable, ROW, windowOf } from './csv.js';
+import { lcscRows, lookUp, orderOf } from './lcsc.js';
 
 // Draws a CSV as a table. Only the rows near the view are in the page, unless
 // there are few. Every cell goes in with textContent, as the file may be
@@ -45,8 +46,7 @@ function fill(node, text, most) {
 }
 
 // What a parts list adds up to, or null for a table without costs.
-function costLine(data) {
-    const cost = costOf(data, data.row(0));
+function costLine(cost) {
     if (!cost) return null;
     const line = make('p', 'csv-cost');
     const named = (columns) => columns.map((name) => name.trim().slice(0, 40)).join(' × ');
@@ -55,6 +55,48 @@ function costLine(data) {
     const from = cost.from.length > 1 ? named(cost.from) : `the ${named(cost.from)} column`;
     const other = cost.other ? ` (${named(cost.other.from)} gives ${money(cost.other.total, cost.symbol, cost.after)})` : '';
     line.append('Adds up to ', sum, ` from ${from}${other} across ${plural(cost.rows, 'row')}.`);
+    return line;
+}
+
+const strong = (text) => {
+    const node = make('strong');
+    node.textContent = text;
+    return node;
+};
+// The first few of a list, and how many more.
+const some = (list) => list.slice(0, 5).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '');
+
+// What the LCSC parts with no cost in the file come to at LCSC's prices, filled
+// in once they are here, or null for a table with none.
+function lcscLine(data, cost) {
+    const rows = lcscRows(data, data.row(0)).filter(({ row }) => !cost?.costed.has(row));
+    if (!rows.length) return null;
+    const line = make('p', 'csv-cost csv-lcsc');
+    line.setAttribute('role', 'status');
+    const all = new Set(rows.map(({ part }) => part)).size;
+    const which = cost ? ' with no cost in the file' : '';
+    line.textContent = `Looking up ${plural(all, 'part')}${which} at LCSC…`;
+    // Until the line is in the page, and for as long as it stays there.
+    let shown = false;
+    const wanted = () => { shown ||= line.isConnected; return !shown || line.isConnected; };
+    lookUp(rows.map(({ part }) => part), { wanted }).catch(() => new Map()).then((prices) => {
+        if (!prices) {
+            line.textContent = `This site can't look up LCSC's prices, for ${plural(all, 'part')}${which}.`;
+            return;
+        }
+        const { order, used, priced, without } = orderOf(rows, prices);
+        if (!priced) {
+            line.textContent = `No prices came back from LCSC for ${plural(all, 'part')}${which}.`;
+            return;
+        }
+        const dollars = (value) => money(value, 'US$');
+        const those = `${without.length ? `${priced} of ` : ''}${plural(all, 'part')}${which}`;
+        line.replaceChildren(strong(dollars(order)), ` at LCSC for ${those}, with its minimum quantities. Just the quantities listed come to ${dollars(used)}.`);
+        // Only dollars add up with dollars.
+        if (cost && /^(?:US)?\$$|^USD$/.test(cost.symbol)) line.append(' With the costs in the file, that makes ', strong(dollars(cost.total + order)), '.');
+        if (without.length) line.append(` No price for ${some(without)}.`);
+        line.append(' Prices are before shipping and tax.');
+    });
     return line;
 }
 
@@ -99,8 +141,10 @@ export async function table(text, name, separator = null) {
     close.type = 'button';
     close.textContent = 'Close';
     reading.append(words, close);
-    const cost = header ? costLine(data) : null;
-    if (cost) box.append(cost);
+    if (header) {
+        const cost = costOf(data, data.row(0));
+        box.append(...[costLine(cost), lcscLine(data, cost)].filter(Boolean));
+    }
     box.append(scroll, reading);
     let picked = null;
 
@@ -192,6 +236,6 @@ export async function table(text, name, separator = null) {
     });
     close.addEventListener('click', () => { read(null); scroll.focus(); });
 
-    const some = data.columns > columns.length ? `, the first ${columns.length} shown` : '';
-    return { element: box, summary: `${plural(count, 'row')} · ${plural(data.columns, 'column')}${some}` };
+    const rest = data.columns > columns.length ? `, the first ${columns.length} shown` : '';
+    return { element: box, summary: `${plural(count, 'row')} · ${plural(data.columns, 'column')}${rest}` };
 }

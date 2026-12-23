@@ -105,7 +105,7 @@ const nameAt = (url) => { const last = url.pathname.split('/').pop(); try { retu
 
 // Whether the site's own page is asking. Browsers say so in a header that a
 // page can't set; older ones only name the page they came from.
-function sameSite({ headers }) {
+export function sameSite({ headers }) {
     const site = headers['sec-fetch-site'];
     if (site) return site === 'same-origin';
     const from = headers.origin || headers.referer;
@@ -114,7 +114,7 @@ function sameSite({ headers }) {
 
 // What every answer carries. The file is a stranger's, on this site's own
 // address: it must never open as a page here, whatever it says it is.
-const SAFE = {
+export const SAFE = {
     'X-Caca-Proxy': '1',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
