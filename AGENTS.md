@@ -23,6 +23,8 @@ npm run test:browser    # needs `npx playwright install chromium` and a build; t
 node test/hosts.js      # opens real repos on real git sites; or run Hosts in the Actions tab
 ```
 
+GitHub only builds what is pushed and runs no tests, so run them before every push.
+
 ## Rules
 
 - **The viewer knows nothing about its page.** It works inside the element it is given, takes words and icons as options and colours as CSS variables, and never fetches anything itself.

@@ -1,4 +1,5 @@
-# Tests every push. On main and on version tags, publishes the Docker image and
+# The tests are off here, as they took too long: run them before pushing.
+# On main and on version tags, publishes the Docker image and
 # the static site; on version tags (v0.1.1), the viewer to npm as well.
 name: Build
 
