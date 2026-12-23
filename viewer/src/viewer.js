@@ -11,6 +11,7 @@ import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
+import { piecesNear } from './picking.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { cutFace } from './section.js';
@@ -41,7 +42,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     if (mounted.has(host)) return null;
     mounted.add(host);
     const icons = iconSet(given);
-    const { entry, setLeaf } = treeEntries(icons);
+    const { entry, setLeaf, reveal } = treeEntries(icons);
     host.classList.add('cad-root');
     host.innerHTML = markup(app);
     // Everything to undo when the viewer goes: listeners on the document,
@@ -446,9 +447,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             for (let o = object; o; o = o.parent) if (!o.visible) return false;
             return true;
         };
+        // The row that stands for what is selected. A body drawn as it was at an
+        // earlier step has none, so it goes by the one it ends up as, or else by
+        // its component's.
+        const rowOf = (object) => {
+            const then = rows.has(object) ? null : earlier.find((one) => one.object === object);
+            const now = then?.body.of && everyBody.find(({ body }) => body === then.body.of)?.object;
+            return rows.get(now || object) || (then && rows.get(componentGroups[then.component])) || null;
+        };
+        let lit = null;
         function select(object) {
             chosen?.clear();
-            if (selected) rows.get(selected)?.classList.remove('is-selected');
+            lit?.classList.remove('is-selected');
+            lit = null;
             if (mechanism === null && design.joints?.length) mechanism = buildMechanism() || false;
             // In an assembly with joints, a part is picked up with its cluster
             // (what is fastened to it) and moves as the cluster's joint allows.
@@ -460,7 +471,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 placePivot();
                 if (motion?.locked) gizmo.detach();
                 else gizmo.attach(pivot);
-                rows.get(selected)?.classList.add('is-selected');
+                lit = rowOf(selected);
+                lit?.classList.add('is-selected');
             } else {
                 gizmo.detach();
             }
@@ -618,7 +630,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (!hit) return;
             setPicks([]);
             select(hit.object.parent);
+            if (lit) reveal(lit);
         });
+        // One picked while the browser was folded up is shown once it is open.
+        host.querySelector('.cad-browser details').addEventListener('toggle', (event) => {
+            if (event.target.open && lit) reveal(lit);
+        }, { signal: stop.signal });
 
         // ---- measuring ----
         // Whatever is clicked is measured straight away, and a
@@ -641,6 +658,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // The edge or sketch curve nearest the pointer on screen (within a
         // few pixels) that isn't behind a face, or its end point when the
         // pointer is near one; otherwise the face under the pointer.
+        const NEAR = 8;
         function measureAt(event, rect) {
             const perPixel = pixelSize(rect);
             // Lines of sight run from the eye, or in orthographic straight
@@ -653,24 +671,27 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const pa = new THREE.Vector3();
             const pb = new THREE.Vector3();
             const near = [];
+            // How much of the design that many pixels cover, as far off as the
+            // far side of something is.
+            const reach = ({ center, radius }) => NEAR * 1.01 * (camera.isOrthographicCamera ? perPixel
+                : (2 * Math.tan(halfFov) * (camera.position.distanceTo(center) + radius)) / rect.height);
             model.traverse((object) => {
                 if (!object.isLineSegments || !object.userData.starts || object.parent === marks || !isShown(object) || !within(object)) return;
                 const position = object.geometry.attributes.position;
-                for (let k = 0; k + 1 < position.count; k += 2) {
+                piecesNear(object, raycaster.ray, reach, (k) => {
                     a.fromBufferAttribute(position, k).applyMatrix4(object.matrixWorld);
                     b.fromBufferAttribute(position, k + 1).applyMatrix4(object.matrixWorld);
-                    if (!keptPoint(a) && !keptPoint(b)) continue;
                     pa.copy(a).project(camera);
                     pb.copy(b).project(camera);
-                    if (pa.z > 1 || pb.z > 1) continue;
+                    if (pa.z > 1 || pb.z > 1) return;
                     const ax = ((pa.x + 1) / 2) * rect.width;
                     const ay = ((1 - pa.y) / 2) * rect.height;
                     const dx = ((pb.x + 1) / 2) * rect.width - ax;
                     const dy = ((1 - pb.y) / 2) * rect.height - ay;
                     const t = dx || dy ? Math.min(1, Math.max(0, ((mx - ax) * dx + (my - ay) * dy) / (dx * dx + dy * dy))) : 0;
                     const gap = Math.hypot(ax + t * dx - mx, ay + t * dy - my);
-                    if (gap < 8) near.push({ gap, object, index: k, point: a.clone().lerp(b, t) });
-                }
+                    if (gap < NEAR && (keptPoint(a) || keptPoint(b))) near.push({ gap, object, index: k, point: a.clone().lerp(b, t) });
+                });
             });
             // The nearest one a face doesn't hide: a ray from the camera to
             // it must not meet a face well before it.

@@ -2,14 +2,18 @@ import * as THREE from 'three';
 import { measure } from '@arcaege/unc';
 import { vector } from './text.js';
 import { FINISH } from './light.js';
+import { raycastBlocks } from './picking.js';
 import { SOLID } from './shade.js';
 
 // What unc gives, as three.js objects.
 
 // A body mesh's volume and centroid in its own coordinates, and whether it is
-// closed, worked out once and kept on its geometry.
+// closed, worked out once, however many copies of the body there are.
+const masses = new WeakMap();
 export function massOf(geometry) {
-    return (geometry.userData.mass ||= measure.massOf(geometry.attributes.position.array));
+    const { position } = geometry.attributes;
+    if (!masses.has(position)) masses.set(position, measure.massOf(position.array));
+    return masses.get(position);
 }
 
 // The centre of mass of the shown bodies in `object`, in world space, or the
@@ -94,6 +98,7 @@ export function bodyObject(body, label, paint) {
             ? { transparent: true, opacity: Math.max(0.15, body.opacity), depthWrite: false } : {}),
     }));
     if (!body.color && !body.colors) paint(mesh.material, 'body');
+    mesh.raycast = raycastBlocks;
     mesh.userData = { body: true, source: body, faceStarts: body.faceStarts, surfaces: (body.copy ? of.faceSurfaces : body.faceSurfaces) || null, label: `Face of ${label}` };
     if (!mesh.material.transparent) mesh.layers.enable(SOLID);
     group.add(mesh);
