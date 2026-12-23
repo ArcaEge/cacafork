@@ -100,7 +100,7 @@ test('the rows drawn are those in view, wherever it is scrolled', () => {
         assert.equal(f0, 0);
         const height = b0 + a0 + (l0 - f0) * ROW;
         const most = Math.max(0, height - view);
-        for (const top of [0, 1, 27, 28, 500, most / 3, most / 2, most - 100, most - 29, most - 1, most].filter((one) => one >= 0 && one <= most)) {
+        for (const top of [0, 1, ROW - 1, ROW, 500, most / 3, most / 2, most - 100, most - ROW - 1, most - 1, most].filter((one) => one >= 0 && one <= most)) {
             const { first, last, before, after } = windowOf(count, top, view);
             const where = `${count} rows at ${top}`;
             assert.ok(first >= 0 && last <= count && before >= 0 && after >= 0 && last - first < 60, where);
@@ -111,7 +111,7 @@ test('the rows drawn are those in view, wherever it is scrolled', () => {
         }
         assert.equal(windowOf(count, most, view).last, count);
     }
-    assert.equal(windowOf(200_000, 28 * 1000, view).before, windowOf(200_000, 28 * 1000, view).first * ROW);
+    assert.equal(windowOf(200_000, ROW * 1000, view).before, windowOf(200_000, ROW * 1000, view).first * ROW);
     // Fewer rows than it was scrolled past, as a browser can say for a moment.
     assert.equal(windowOf(3, 1e9, view).last, 3);
 });

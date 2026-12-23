@@ -285,7 +285,7 @@ a { color: inherit; text-underline-offset: 3px; }
 /* ---------- a CSV as a table ---------- */
 
 /* The table scrolls in a box of its own, with the cell being read under it. */
-.view .cad-file .csv { display: flex; flex-direction: column; padding: 0; overflow: hidden; font-size: 14px; white-space: normal; }
+.view .cad-file .csv { display: flex; flex-direction: column; padding: 0; overflow: hidden; font-size: 15.4px; white-space: normal; }
 .csv-cost { flex: none; margin: 0; padding: 9px 14px; border-bottom: 1px solid var(--line); background: var(--paper); overflow-wrap: anywhere; }
 .csv-cost strong { color: var(--code-text); }
 .csv-scroll { flex: 1; min-height: 0; overflow: auto; overflow-anchor: none; }
@@ -318,7 +318,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .csv a { color: var(--red); }
 .csv-cell { display: flex; flex: none; gap: 14px; max-height: 40%; padding: 10px 14px; border-top: 1px solid var(--line); background: var(--paper); }
 .csv-cell-text { flex: 1; min-width: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.csv-cell-close { flex: none; align-self: flex-start; padding: 3px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); font-size: 14px; cursor: pointer; }
+.csv-cell-close { flex: none; align-self: flex-start; padding: 3px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--paper); font: inherit; cursor: pointer; }
 .csv-cell-close:hover { border-color: var(--ink-2); }
 
 /* ---------- Markdown, and code in colours ---------- */

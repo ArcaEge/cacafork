@@ -1222,12 +1222,12 @@ html.cad-locked { overflow: hidden; }
     display: flex;
     flex: none;
     flex-direction: column;
-    height: calc(200 * var(--px));
+    height: calc(220 * var(--px));
     max-height: 42%;
     min-height: calc(120 * var(--px));
     border-top: 1px solid var(--cad-line);
     background: var(--cad-panel-solid);
-    font-size: calc(12 * var(--px));
+    font-size: calc(13.2 * var(--px));
 }
 .cad-root .cad-bom.is-sized { min-height: 0; max-height: calc(100% - 120px); }
 /* The edge over it, wider to grab than it looks. */
@@ -1257,7 +1257,7 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-bom-edge { top: -14px; height: 22px; }
     .cad-root .cad-bom-edge::after { inset: 12px 0 8px; }
 }
-.cad-root .cad-bom .cad-board-search { flex: none; width: calc(230 * var(--px)); max-width: calc(100% - 12 * var(--px)); }
+.cad-root .cad-bom .cad-board-search { flex: none; width: calc(253 * var(--px)); max-width: calc(100% - 12 * var(--px)); }
 .cad-root .cad-bom-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .cad-root .cad-bom-table { width: 100%; border-collapse: collapse; }
 .cad-root .cad-bom-table th {

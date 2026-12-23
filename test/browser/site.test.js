@@ -332,7 +332,7 @@ describe('opening files', () => {
             return { box: at('.csv-scroll'), corner: at('.csv thead .csv-number'), name: at('.csv thead th:nth-child(2)') };
         });
         const before = await place();
-        await page.locator('.csv-scroll').evaluate((box) => { box.scrollTop = 28 * 30_000; box.scrollLeft = 300; });
+        await page.locator('.csv-scroll').evaluate((box) => { box.scrollTop = 31 * 30_000; box.scrollLeft = 300; });
         await page.locator('.csv tbody td').getByText('row 30001', { exact: true }).waitFor();
         const after = await place();
         assert.deepEqual(after.corner, before.corner);

@@ -65,7 +65,7 @@ export function bomTable(host, { board, bom }, light) {
             const line = lines[picked]?.line;
             if (!line || line.hidden) return;
             const [box, space] = [line.getBoundingClientRect(), scroll.getBoundingClientRect()];
-            if (box.top < space.top + 30 || box.bottom > space.bottom) scroll.scrollTop += box.top - space.top - space.height / 2;
+            if (box.top < space.top + 33 || box.bottom > space.bottom) scroll.scrollTop += box.top - space.top - space.height / 2;
         },
     };
 }
