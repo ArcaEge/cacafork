@@ -2,7 +2,7 @@ import './style.css';
 import { createUnc } from '@arcaege/unc';
 import { resizable } from './file-list.js';
 import { renderText } from './text.js';
-import { boardOf, canPreview, isText, kindOf, mountFiles, previewEntry, progressLine, showText } from '@arcaege/caca';
+import { boardOf, canPreview, isArchive, isText, kindOf, mountFiles, previewEntry, progressLine, showText } from '@arcaege/caca';
 import { fetchLink } from './fetch-link.js';
 import { fetchRepo } from './fetch-repo.js';
 import { filesPlugin, fromDrop, fromPicker } from './files-plugin.js';
@@ -115,10 +115,12 @@ function firstOf({ entries, suggested }) {
 async function show(files, signal, repo = null) {
     if (!files.length) throw new Error('There are no files in there.');
     say('Reading…', { busy: true });
-    const found = await unc.open({ kind: 'files', files }, { signal });
+    const found = await unc.open({ kind: 'files', files }, { signal, onProgress: (event) => { if (event.stage === 'downloading') progress.follow(event); } });
     const { entries } = found;
+    if (!entries.length) throw new Error('That zip is empty.');
+    if (entries.every((entry) => entry.encrypted)) throw new Error('Those files are encrypted. Unzip them with their password, then drop the folder here.');
     // (Looking through a repo's would download them.)
-    if ((!repo || entries.length === 1) && !entries.some(canPreview) && !(await anyText(entries))) {
+    if ((!repo || entries.length === 1) && !entries.some((entry) => canPreview(entry) || isArchive(entry)) && !(await anyText(entries))) {
         throw new Error(entries.length === 1 ? kindOf(entries[0].name)?.cannot ?? `caca can't preview ${entries[0].name}.` : "There's nothing in there caca can preview.");
     }
     const given = new Set(files.map((file) => file.path));
@@ -127,24 +129,22 @@ async function show(files, signal, repo = null) {
     start.hidden = true;
     view.hidden = false;
     // Already the whole page, so no full-page button.
-    const options = { fullPage: false, starting: 'Opening…', renderText: (entry, text) => renderText(entry, text, entries), partModels };
-    const one = entries.length === 1 ? entries[0] : null;
+    const options = { fullPage: false, starting: 'Opening…', renderText, partModels };
+    const one = entries.length === 1 && !isArchive(entries[0]) ? entries[0] : null;
     view.classList.toggle('is-one', Boolean(one));
     if (one) {
         bar(one.name, '');
         shown = previewEntry(view, one, { ...options, onSummary: (text) => bar(one.name, text) });
         return;
     }
-    const list = mountFiles(view, repo ? { ...found, suggested: firstOf(found) } : found, { ...options, keyFiles: { notes: repo ? REPO_NOTES : NOTES } });
-    resizable(view.querySelector('.cad-files'));
-    shown = list;
-    if (repo) {
-        bar(repo.title, [list.summary, repo.note].filter(Boolean).join(' · '));
-        return;
-    }
     // Everything dropped together shares a folder or an archive's name.
     const top = entries[0].path.split('/')[0];
-    bar(entries.every((entry) => entry.path.startsWith(`${top}/`)) ? top : `${entries.length} files`, list.summary);
+    const together = entries.every((entry) => entry.path.startsWith(`${top}/`)) || entries.length === 1;
+    const about = ({ count, summary }) => bar(repo?.title ?? (together ? top : `${count} files`), [summary, repo?.note].filter(Boolean).join(' · '));
+    const list = mountFiles(view, repo ? { ...found, suggested: firstOf(found) } : found, { ...options, keyFiles: { notes: repo ? REPO_NOTES : NOTES }, onFiles: about });
+    resizable(view.querySelector('.cad-files'));
+    shown = list;
+    about(list);
 }
 
 const openFiles = (files, { remember = true } = {}) => {

@@ -18,16 +18,30 @@ const READERS = 2;
 
 // `tree` is the list of all files. `show(entry)` opens one, and `can(entry)`
 // says whether there is anything to open. `notes` is how many Markdown files to
-// look through for links. Returns { select(entry), destroy() }.
-export function filesSidebar(pane, tree, { entries, suggested, icons, show, can, sizeText, notes }) {
+// look through for links. `isArchive(entry)` says which are zips still to be
+// opened, whose files aren't known. Returns { select(entry), update(entries, added),
+// tree(), destroy() }.
+export function filesSidebar(pane, tree, { entries, suggested, icons, show, can, isArchive, sizeText, notes }) {
     // Paths go without the folder that everything is in.
-    const base = sharedFolder(entries).length;
+    let base = 0;
     const pathOf = (entry) => entry.path.slice(base);
     const folderOf = (entry) => pathOf(entry).slice(0, Math.max(0, pathOf(entry).lastIndexOf('/')));
-    const groups = keyGroups(entries, suggested);
+    let groups = [];
     // The files each key row is for, to find one that was opened elsewhere.
     const keys = new Map();
-    for (const group of groups) for (const row of group.rows) for (const entry of row.entries ?? [row.entry]) keys.set(entry, { group, row });
+    // How many of each group's rows show.
+    const open = new Map();
+    let paths = [];
+    function sort() {
+        base = sharedFolder(entries).length;
+        groups = keyGroups(entries, suggested);
+        keys.clear();
+        for (const group of groups) for (const row of group.rows) for (const entry of row.entries ?? [row.entry]) keys.set(entry, { group, row });
+        open.clear();
+        for (const group of groups) open.set(group, group.rows.filter(({ hidden }) => !hidden).length);
+        paths = entries.map((entry) => pathOf(entry).toLowerCase());
+    }
+    sort();
     let view = groups.length && entries.length > FEW ? 'key' : 'all';
     let query = '';
     let current = null;
@@ -96,12 +110,11 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
         box.append(el('h3', 'cad-files-title', title), ...lists);
         return box;
     };
-    // How many of each group's rows show.
-    const open = new Map(groups.map((group) => [group, group.rows.filter(({ hidden }) => !hidden).length]));
     const fills = new Map();
     const keyView = el('div', 'cad-files-view');
     const nothing = el('p', 'cad-files-status', 'No key files here. All files has the rest.');
     function drawKeys() {
+        fills.clear();
         const sections = groups.map((group) => {
             const list = el('ul', 'cad-files-list');
             const more = el('button', 'cad-files-more');
@@ -131,7 +144,7 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
             const after = sections.findLastIndex(({ id }) => id === 'readme' || id === 'journal');
             sections.splice(after + 1, 0, { id: 'links', box: section('3D', linkLists.key) });
         }
-        keyView.append(nothing, ...sections.map(({ box }) => box));
+        keyView.replaceChildren(nothing, ...sections.map(({ box }) => box));
     }
 
     // ---- all files ----
@@ -150,7 +163,6 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
     // ---- searching ----
 
     const foundView = el('div', 'cad-files-view');
-    const paths = entries.map((entry) => pathOf(entry).toLowerCase());
     function drawFound() {
         const words = query.toLowerCase().split(/\s+/).filter(Boolean);
         const found = [];
@@ -164,6 +176,8 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
         foundView.replaceChildren(list);
         said.textContent = found.length > FOUND ? `The first ${FOUND} of ${found.length.toLocaleString()} files. Type more to narrow it down.`
             : found.length ? `${found.length} file${found.length === 1 ? '' : 's'}` : 'No files match.';
+        const closed = entries.filter(isArchive).length;
+        if (closed) said.textContent = `${said.textContent.replace(/\.$/, '')}. Not looked in: ${closed} zip${closed === 1 ? " that isn't" : "s that aren't"} open.`;
     }
 
     // ---- the box and the tabs ----
@@ -172,9 +186,13 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
     const field = el('label', 'cad-files-search');
     field.innerHTML = icons.files.search;
     const input = el('input');
-    const all = `Search ${entries.length.toLocaleString()} files`;
-    Object.assign(input, { type: 'search', placeholder: all, autocomplete: 'off', spellcheck: false });
-    input.setAttribute('aria-label', all);
+    Object.assign(input, { type: 'search', autocomplete: 'off', spellcheck: false });
+    function count() {
+        const all = `Search ${entries.length.toLocaleString()} files`;
+        input.placeholder = all;
+        input.setAttribute('aria-label', all);
+    }
+    count();
     field.append(input);
     const tabs = el('div', 'cad-files-tabs');
     tabs.setAttribute('role', 'tablist');
@@ -240,20 +258,23 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
 
     // ---- Onshape links ----
 
-    async function look() {
-        const waiting = notesOf(entries).filter(({ size, encrypted }) => !encrypted && (size ?? 0) <= NOTE_LIMIT).slice(0, notes);
-        const found = new Map();
+    // The Markdown files looked through, and the links in each.
+    const looked = [];
+    const found = new Map();
+    async function look(some) {
+        const waiting = notesOf(some).filter(({ size, encrypted }) => !encrypted && (size ?? 0) <= NOTE_LIMIT).slice(0, notes);
+        looked.push(...waiting);
         let next = 0;
         await Promise.all(Array.from({ length: READERS }, async () => {
             while (next < waiting.length && !gone) {
                 const entry = waiting[next++];
                 const text = await entry.bytes().then((bytes) => new TextDecoder().decode(bytes.subarray(0, NOTE_LIMIT)), () => '');
-                const some = onshapeLinks(text);
-                if (!some.length || gone) continue;
-                found.set(entry, some);
+                const linked = onshapeLinks(text);
+                if (!linked.length || gone) continue;
+                found.set(entry, linked);
                 // In the files' order, whichever was read first.
                 links.clear();
-                for (const note of waiting) {
+                for (const note of looked) {
                     for (const link of found.get(note) ?? []) {
                         if (!links.get(link.key)?.label) links.set(link.key, link.label || !links.has(link.key) ? { ...link, from: pathOf(note) } : links.get(link.key));
                     }
@@ -266,9 +287,26 @@ export function filesSidebar(pane, tree, { entries, suggested, icons, show, can,
     drawKeys();
     drawLinks();
     draw();
-    look();
+    look(entries);
 
     return {
+        // More files have come: all there are now, and those that are new.
+        update(all, added) {
+            entries = all;
+            sort();
+            count();
+            drawKeys();
+            drawLinks();
+            draw();
+            look(added);
+        },
+        // Goes to the list of all files.
+        tree() {
+            input.value = '';
+            query = '';
+            view = 'all';
+            draw();
+        },
         // Marks the file being shown, and brings it into the view.
         select(entry) {
             for (const row of new Set(marks.values())) mark(row, false);

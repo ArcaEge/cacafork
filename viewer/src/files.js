@@ -5,6 +5,7 @@ import { iconSet } from './icons.js';
 import { kritaPicture } from './krita.js';
 import { player } from './media.js';
 import { kindOf } from './programs.js';
+import { progressLine } from './progress-line.js';
 import { looksLikeText, textOf } from './sniff.js';
 import { mount } from './viewer.js';
 
@@ -26,6 +27,8 @@ const UNKNOWN = { label: null, text: true, unknown: true };
 // With more files than this, a closed folder's are only put in the page when it
 // is opened.
 const MANY = 2000;
+// A zip bigger than this doesn't fit in the page's memory in one piece.
+const ARCHIVE_LIMIT = 2e9;
 const linesOf = (text) => {
     const lines = text.replace(/\n$/, '').split('\n').length;
     return `${lines} line${lines === 1 ? '' : 's'}`;
@@ -37,12 +40,13 @@ const blobOf = async (entry) => (entry.blob ? entry.blob() : new Blob([await ent
 export function sizeText(bytes) {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1048576) return `${(bytes / 1024).toFixed(0)} KB`;
-    return `${(bytes / 1048576).toFixed(1)} MB`;
+    if (bytes < 1024 * 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+    return `${(bytes / (1024 * 1048576)).toFixed(1)} GB`;
 }
 
 // Previews one entry in `host`: a design in the viewer, a text file as text, a
 // picture as a picture, and sound and video in a player, under a line with its name and a download
-// button. `options` go to the viewer, but for `renderText(entry, text)`, which
+// button. `options` go to the viewer, but for `renderText(entry, text, entries)`, which
 // gives an element to show a text file in, { element, summary } to say more of it
 // than how many lines it has, or null to show it as it is. A file of no kind
 // known here is shown if it turns out to be text. Returns { destroy() }, or null
@@ -106,7 +110,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         const body = el('pre', 'cad-file-text');
         // The page's own way to show some text, if it has one for this file.
         const laidOut = async (text) => {
-            const shown = await Promise.resolve(options.renderText?.(entry, text)).catch(() => null);
+            const shown = await Promise.resolve(options.renderText?.(entry, text, entries)).catch(() => null);
             return shown && !shown.element ? { element: shown } : shown;
         };
         entry.bytes().then(async (bytes) => {
@@ -242,17 +246,41 @@ function saveButton(entry, icons) {
 // Folders first, then files, each by name with numbers in order.
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
-function foldersOf(entries) {
+const partsOf = (entry) => entry.path.split('/').filter(Boolean);
+
+// The entries by folder, from `skip` folders down. A zip that isn't opened yet is
+// a folder with that `archive`.
+function foldersOf(entries, skip = 0) {
     const root = { folders: new Map(), files: [] };
     for (const entry of entries) {
         let folder = root;
-        for (const part of entry.path.split('/').filter(Boolean).slice(0, -1)) {
+        for (const part of partsOf(entry).slice(skip, -1)) {
             if (!folder.folders.has(part)) folder.folders.set(part, { folders: new Map(), files: [] });
             folder = folder.folders.get(part);
         }
-        folder.files.push(entry);
+        if (isArchive(entry) && !folder.folders.has(entry.name)) folder.folders.set(entry.name, { folders: new Map(), files: [], archive: entry });
+        else folder.files.push(entry);
     }
     return root;
+}
+
+// Another of the files by name, for an assembly's parts, as unc looks for them
+// but in zips opened since too: in the asking file's own folder, or else the
+// folder nearest to it.
+function siblingOf(entry, entries) {
+    return async (name) => {
+        const wanted = name.toLowerCase();
+        const own = entry.path.toLowerCase().split('/').slice(0, -1);
+        const nearness = (other) => {
+            const parts = other.path.toLowerCase().split('/').slice(0, -1);
+            const differs = parts.findIndex((part, k) => part !== own[k]);
+            const shared = differs < 0 ? parts.length : differs;
+            return shared * 2 + (shared === own.length && parts.length === own.length ? 1 : 0);
+        };
+        const these = entries().filter((other) => !other.encrypted && other.bytes && other.path.split('/').pop().toLowerCase() === wanted);
+        const found = these.reduce((best, other) => (!best || nearness(other) > nearness(best) ? other : best), null);
+        return found ? (await found.bytes()).slice().buffer : null;
+    };
 }
 
 /** Whether an entry is a kind of file there is a preview for. */
@@ -260,6 +288,9 @@ export const canPreview = (entry) => {
     const kind = kindOf(entry.name);
     return Boolean(kind) && !kind.cannot && !entry.encrypted;
 };
+
+/** Whether an entry is a zip that is still to be opened, which mountFiles lists as a closed folder. */
+export const isArchive = (entry) => /\.zip$/i.test(entry.name) && entry.format?.tier === 'collection' && !entry.encrypted;
 
 /** Whether an entry of any other kind is text, found out by unpacking it. */
 export async function isText(entry) {
@@ -279,12 +310,16 @@ function firstFile(entries, suggested) {
 }
 
 // Lists a collection (what unc.open gives for an archive) in `host` with a
-// preview under it, and shows the suggested file straight away. `options` go
-// to the viewer, but for `keyFiles: { notes }`, which puts a search box and tabs
-// for the key files and all of them over the list, and looks through that many
-// Markdown files for links to Onshape. Returns { summary, destroy() }.
-export function mountFiles(host, { entries, suggested: best }, options = {}) {
-    const suggested = firstFile(entries, best);
+// preview under it, and shows the suggested file straight away. A zip among the
+// files is a closed folder, which is opened (its entry's open()) when someone
+// clicks it. `options` go to the viewer, but for `keyFiles: { notes }`, which puts
+// a search box and tabs for the key files and all of them over the list, and
+// looks through that many Markdown files for links to Onshape, and
+// `onFiles({ count, summary })`, called when a zip's files have joined the list.
+// Returns { count, summary, destroy() }, as they are now.
+export function mountFiles(host, collection, options = {}) {
+    let { entries } = collection;
+    const suggested = firstFile(entries, collection.suggested);
     const icons = iconSet(options.icons);
     host.classList.add('cad-root');
     const box = el('div', 'cad-files');
@@ -298,16 +333,34 @@ export function mountFiles(host, { entries, suggested: best }, options = {}) {
     box.append(pane, preview);
     host.replaceChildren(box);
 
+    const closing = new AbortController();
     let current = null;
     let picked = null;
     let sidebar = null;
+    // Whether files have joined that unc doesn't know are beside the others.
+    let joined = false;
+    // Counts what was asked for, so that a zip that took a while doesn't take
+    // the place of what was picked since.
+    let asked = 0;
     const rows = new Map();
-    // How to open each folder, by its path.
+    // How to open each folder, by its path, and each zip that isn't open.
     const folders = new Map();
-    function show(entry) {
-        // Its row can be in a closed folder, or not in the page yet.
-        const parts = entry.path.split('/').filter(Boolean).slice(0, -1);
+    const zips = new Map();
+    // A row can be in a closed folder, or not in the page yet.
+    function reveal(entry) {
+        const parts = partsOf(entry).slice(0, -1);
         parts.forEach((part, k) => folders.get(parts.slice(0, k + 1).join('/'))());
+    }
+    // In a long list, down to a row. (Only the list: scrollIntoView would move
+    // the page it is on too.)
+    function scrollTo(row) {
+        const { top, bottom } = row.getBoundingClientRect();
+        const space = pane.getBoundingClientRect();
+        if (bottom > space.bottom || top < space.top) pane.scrollTop += top - space.top - space.height / 3;
+    }
+    function show(entry) {
+        asked++;
+        reveal(entry);
         picked?.classList.remove('is-selected');
         picked?.removeAttribute('aria-current');
         picked = rows.get(entry);
@@ -316,24 +369,107 @@ export function mountFiles(host, { entries, suggested: best }, options = {}) {
         sidebar?.select(entry);
         current?.destroy();
         preview.hidden = false;
-        current = previewEntry(preview, entry, options, entries);
+        const more = joined && { open: (how) => entry.open({ sibling: siblingOf(entry, () => entries), ...how }) };
+        current = previewEntry(preview, entry, { ...options, ...more }, entries);
     }
+    const canShow = (entry) => entry && !entry.encrypted && !isArchive(entry) && howShown(entry);
 
-    function render(folder, into, path) {
+    // ---- zips ----
+
+    // Puts a zip's files in its place. Gives the one to show first, or null.
+    function join(archive, found) {
+        const inside = found.entries.map((entry) => ({ ...entry, path: `${archive.path}/${entry.path}` }));
+        entries = entries.flatMap((entry) => (entry === archive ? inside : [entry]));
+        joined = true;
+        zips.delete(archive);
+        sidebar?.update(entries, inside);
+        describe();
+        options.onFiles?.(about());
+        const first = firstFile(inside, inside[found.entries.indexOf(found.suggested)] ?? null);
+        return { inside, first: canShow(first) ? first : null };
+    }
+    // Gives a function that opens a zip into `children`, once, and says what
+    // became of it there. After a failure it can be tried again.
+    function unpacker(archive, children, path) {
+        let work = null;
+        const unpack = async () => {
+            const line = el('p', 'cad-files-status');
+            const item = el('li', 'cad-files-opening');
+            item.append(line);
+            children.replaceChildren(item);
+            const progress = progressLine(line);
+            progress.work('Opening…');
+            try {
+                if (archive.size > ARCHIVE_LIMIT) throw new Error(`it's too big for a browser (${sizeText(archive.size)}), so unzip it on your computer first`);
+                const found = await archive.open({ onProgress: progress.follow, signal: closing.signal });
+                if (closing.signal.aborted) return null;
+                if (!found.entries.length) {
+                    progress.say('This zip is empty.');
+                    return null;
+                }
+                const { inside, first } = join(archive, found);
+                children.replaceChildren();
+                render(foldersOf(inside, path.length), children, path, path.length);
+                return first;
+            } catch (error) {
+                if (closing.signal.aborted) return null;
+                work = null;
+                progress.say(`Couldn't open this zip: ${error.message}.`);
+                // It can still be unzipped on the computer.
+                line.append(' ', saveButton(archive, icons));
+                return null;
+            }
+        };
+        return () => { work ??= unpack(); return work; };
+    }
+    // Opens a zip where it is in the list, from wherever it was picked, and
+    // shows what it is for.
+    async function openZip(archive) {
+        const mine = ++asked;
+        reveal(archive);
+        if (!zips.has(archive)) return;
+        const { details, head, open } = zips.get(archive);
+        sidebar?.tree();
+        details.open = true;
+        scrollTo(head);
+        head.focus({ preventScroll: true });
+        const first = await open();
+        if (first && mine === asked && !closing.signal.aborted) show(first);
+    }
+    const pick = (entry) => (isArchive(entry) ? openZip(entry) : show(entry));
+
+    // ---- the tree ----
+
+    // `top` is how deep the folder is that all this is in.
+    function render(folder, into, path, top = 0) {
         for (const name of [...folder.folders.keys()].sort(byName)) {
+            const { archive } = folder.folders.get(name);
             const item = el('li', 'cad-files-node');
             const details = el('details', 'cad-files-folder');
             // Open the first two levels; deeper folders wait for a click.
-            details.open = path.length < 2;
+            details.open = !archive && path.length - top < 2;
             const head = el('summary', 'cad-files-row');
-            head.innerHTML = icons.files.folder;
+            head.innerHTML = archive || /\.zip$/i.test(name) ? icons.files.archive : icons.files.folder;
             head.append(el('span', 'cad-files-name', name));
+            if (archive && archive.size !== null) head.append(el('span', 'cad-files-size', sizeText(archive.size)));
             const children = el('ul', 'cad-files-children');
             details.append(head, children);
             item.append(details);
             into.append(item);
             const here = [...path, name];
-            const fill = () => { if (!children.firstChild) render(folder.folders.get(name), children, here); };
+            if (archive) {
+                const open = unpacker(archive, children, here);
+                zips.set(archive, { details, head, open });
+                folders.set(here.join('/'), () => { details.open = true; });
+                details.addEventListener('toggle', async () => {
+                    if (!details.open) return;
+                    // With nothing on show yet, what the zip is for is worth showing.
+                    const first = await open();
+                    if (first && !current && !closing.signal.aborted) show(first);
+                });
+                continue;
+            }
+            const fill = () => { if (!children.firstChild) render(folder.folders.get(name), children, here, top); };
             folders.set(here.join('/'), () => { fill(); details.open = true; });
             if (details.open || entries.length <= MANY) fill();
             else details.addEventListener('toggle', fill, { once: true });
@@ -359,33 +495,47 @@ export function mountFiles(host, { entries, suggested: best }, options = {}) {
             into.append(item);
         }
     }
+
+    // ---- what there is ----
+
+    function about() {
+        const count = entries.filter(canPreview).length;
+        const total = entries.reduce((sum, entry) => sum + entry.size, 0);
+        return {
+            count: entries.length,
+            summary: [
+                `${entries.length} file${entries.length === 1 ? '' : 's'}`,
+                (total || !entries.some((entry) => entry.size === null)) && sizeText(total),
+                count ? `${count} to preview` : !entries.some(isArchive) && 'nothing to preview',
+            ].filter(Boolean).join(' · '),
+        };
+    }
+    function describe() {
+        const some = entries.some((entry) => canPreview(entry) || isArchive(entry));
+        status.textContent = !entries.length ? 'The archive is empty.' : some ? '' : 'Nothing in here this preview can show.';
+        status.hidden = !status.textContent;
+    }
+
     render(foldersOf(entries), list, []);
     if (options.keyFiles) {
-        const can = (entry) => Boolean(howShown(entry));
-        sidebar = filesSidebar(pane, list, { entries, suggested, icons, show, can, sizeText, notes: options.keyFiles.notes ?? 0 });
+        const can = (entry) => isArchive(entry) || Boolean(howShown(entry));
+        sidebar = filesSidebar(pane, list, { entries, suggested, icons, show: pick, can, isArchive, sizeText, notes: options.keyFiles.notes ?? 0 });
     }
-
-    const count = entries.filter(canPreview).length;
-    status.textContent = !entries.length ? 'The archive is empty.' : count ? '' : 'Nothing in here this preview can show.';
-    status.hidden = !status.textContent;
+    describe();
     // The assembly, or the one model, that the files are for.
-    if (suggested && !suggested.encrypted && howShown(suggested)) {
+    if (canShow(suggested)) {
         show(suggested);
-        // In a long list, down to its row. (Only the list: scrollIntoView would
-        // move the page it is on too.)
-        const row = (sidebar?.row ?? rows.get(suggested)).getBoundingClientRect();
-        const space = pane.getBoundingClientRect();
-        if (row.bottom > space.bottom) pane.scrollTop += row.top - space.top - space.height / 3;
+        scrollTo(sidebar?.row ?? rows.get(suggested));
+    } else if (entries.length === 1 && zips.has(entries[0])) {
+        // A zip with nothing but another in it is a step on the way.
+        openZip(entries[0]);
     }
 
-    const total = entries.reduce((sum, entry) => sum + entry.size, 0);
     return {
-        summary: [
-            `${entries.length} file${entries.length === 1 ? '' : 's'}`,
-            (total || !entries.some((entry) => entry.size === null)) && sizeText(total),
-            count ? `${count} to preview` : 'nothing to preview',
-        ].filter(Boolean).join(' · '),
+        get count() { return about().count; },
+        get summary() { return about().summary; },
         destroy() {
+            closing.abort();
             current?.destroy();
             sidebar?.destroy();
             box.remove();

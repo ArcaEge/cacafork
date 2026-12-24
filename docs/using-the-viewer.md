@@ -99,7 +99,7 @@ const list = mountFiles(element, await unc.open('project.zip'), options);
 line.textContent = list.summary;
 ```
 
-It takes any of unc's collections and passes `options` to the viewer. `previewEntry(element, entry, options)` shows one entry by itself: a design, text, a picture (SVG and Krita too), or sound and video in the browser's own player. If your page has a Content-Security-Policy, it needs `img-src blob: data:` and `media-src blob:`. A file of any other kind is shown if it turns out to be text (`isText(entry)` says so ahead). Text is shown as it is. To show some of it another way, pass `renderText(entry, text)`, which gives an element to put in its place, or null. `{ element, summary }` also says what goes beside its name, in place of how many lines it has. Text longer than 512 KB isn't passed, but for a CSV or TSV, which can be up to 200 MB, so draw only part of a long one at a time. caca's own site lays out Markdown and tables and colours code this way, in `site/src/text.js`.
+It takes any of unc's collections and passes `options` to the viewer. `previewEntry(element, entry, options)` shows one entry by itself: a design, text, a picture (SVG and Krita too), or sound and video in the browser's own player. If your page has a Content-Security-Policy, it needs `img-src blob: data:` and `media-src blob:`. A file of any other kind is shown if it turns out to be text (`isText(entry)` says so ahead). Text is shown as it is. To show some of it another way, pass `renderText(entry, text, entries)`, which gives an element to put in its place, or null. `{ element, summary }` also says what goes beside its name, in place of how many lines it has. Text longer than 512 KB isn't passed, but for a CSV or TSV, which can be up to 200 MB, so draw only part of a long one at a time. caca's own site lays out Markdown and tables and colours code this way, in `site/src/text.js`.
 
 KiCad boards and schematics, Gerber and drill files and interactive BOMs open in a viewer of their own, which `mountFiles` and `previewEntry` load when they are needed. A board opens with its schematic, and a Gerber file with the other layers of its set. `previewEntry` takes the files an entry came with as a fourth argument, to look for those in. With no design suggested, `mountFiles` starts on the circuit board if there is one; `boardOf(entries)` says which that is. An ending other programs use too (`.sch`, `.gbr`, `.html`) is looked at first, and shown as text if it isn't a board. Top and Bottom each show their own side's copper and silkscreen. The edge over an interactive BOM's table sets how tall the table is. The keys are M (measure) and F (full page).
 
@@ -111,7 +111,9 @@ Pass `keyFiles: { notes: 30 }` for a search box over the list, and two tabs. Key
 
 An entry's `size` can be `null` if you don't know it, and `bytes()` can download the file: it is only called when someone opens it, or something that needs it, and for the Markdown files that `notes` allows. caca's own site lists git repos this way. An entry can also have `blob()`, which gives a file that is on the computer: a long video then plays without being read into memory.
 
-`canPreview(entry)` and `kindOf(name)` say whether there is anything to show.
+A zip among the entries that unc didn't open with the rest is listed as a closed folder. Clicking it calls its `open()`, shows how far that is, and puts its files in the list, the search and the key files. A design can then use them for its linked parts. The `summary` changes with that, so read it again when `onFiles({ count, summary })`, another option, is called. `isArchive(entry)` says whether an entry is such a zip.
+
+`canPreview(entry)` and `kindOf(name)` say whether there is anything to show. A zip that isn't open has no preview.
 
 ## With no bundler
 
