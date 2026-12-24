@@ -19,7 +19,7 @@ The image has the site, the [link proxy](proxy.md) and the [price lookup](prices
 | `PORT` | 8080 |
 | `PROXY` | `off` serves the site without the proxy |
 | `LCSC` | `off` looks up no [prices at LCSC](prices.md) |
-| `PROXY_MAX_MB` | the biggest file the proxy fetches, 200 |
+| `PROXY_MAX_MB` | the biggest file the proxy fetches, 500. Files go through as they come, so a bigger limit takes no more memory |
 | `TRUST_PROXY` | how many reverse proxies stand in front, 0 |
 
 **Behind a reverse proxy, set `TRUST_PROXY`** (1 for just nginx, Caddy or Traefik). It is how the server tells visitors apart. Left at 0, everyone shares one visitor's limits. Set too high, visitors can make up who they are.

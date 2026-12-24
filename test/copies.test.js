@@ -15,3 +15,14 @@ test('a copy of a body is drawn from its corners, where the copy is', () => {
     letGo(one);
     assert.equal(two.children[0].geometry.attributes.position.count, 3);
 });
+
+test('copies painted alike share their colours', () => {
+    const of = { triangles: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: null, edges: null, faceStarts: [0] };
+    const matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    const colors = Float32Array.from([1, 0, 0, 1, 0, 0, 0.5, 0, 0]);
+    const [one, two, other] = [colors, colors, colors.slice()].map((list) => bodyObject({ name: 'Screw', faceStarts: [0], colors: list, copy: { of, matrix } }, 'Screw', (material) => material).children[0].geometry);
+    assert.equal(one.attributes.color, two.attributes.color);
+    assert.notEqual(one.attributes.color, other.attributes.color);
+    assert.equal(one.attributes.color.array[0], 1);
+    assert.ok(Math.abs(one.attributes.color.array[6] - 0.214) < 1e-3);
+});

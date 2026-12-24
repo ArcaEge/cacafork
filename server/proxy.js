@@ -11,9 +11,10 @@ import { isPublic } from './addresses.js';
 
 const MB = 1048576;
 export const DEFAULTS = {
-    maxBytes: 200 * MB,
+    // (Files go through as they come, so a big one takes no memory here.)
+    maxBytes: 500 * MB,
     // From the first request to the last byte, and with nothing arriving.
-    totalMs: 300_000,
+    totalMs: 900_000,
     idleMs: 20_000,
     maxRedirects: 5,
     // For one visitor: how many a minute, and how many at once.
@@ -190,7 +191,13 @@ export function createProxy(given = {}) {
                 // (Past here there is no way to say why, so the download just
                 // breaks off.)
                 if (sent > options.maxBytes) drop(413, tooBig);
-                if (!response.write(chunk)) await new Promise((resolve) => { response.once('drain', resolve); response.once('close', resolve); });
+                if (!response.write(chunk)) {
+                    await new Promise((resolve) => {
+                        const go = () => { response.off('drain', go); response.off('close', go); resolve(); };
+                        response.on('drain', go);
+                        response.on('close', go);
+                    });
+                }
                 if (stop.signal.aborted) throw stop.signal.reason;
             }
             response.end();
