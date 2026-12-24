@@ -36,4 +36,4 @@ Where files come some at a time, the list stops at about 10,000. The address of 
 - **Private repos** can't be opened. caca has no way to sign in, and doesn't want your password. Download the repo as a zip and drop that in
 - **Git LFS**: a repo holds a note in place of a big file. caca follows it to the file
 - **Submodules** are left out, and the line at the top says how many. Links between files are left out too
-- **Zips in a repo** open like folders if they are small, 10 MB together. Paste the address of a bigger one to open it
+- **Zips in a repo** are folders in the list. Small ones, 10 MB together, are downloaded as the repo opens, and any other when you click it

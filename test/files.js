@@ -1,3 +1,5 @@
+import { deflateRawSync } from 'node:zlib';
+
 // Small files made up for the tests, so no real design is kept in the repo.
 
 const text = (string) => new TextEncoder().encode(string);
@@ -86,24 +88,31 @@ export function stepBox(size) {
     return text(`ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('box.step','2020-01-01T00:00:00',(''),(''),'','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n${lines.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`);
 }
 
-// An archive with its files stored as they are.
-export function zipOf(files) {
+// An archive with its files stored as they are, or `deflate`d. `encrypted` only
+// says they are, and `says` is a size to give for each that isn't its own.
+export function zipOf(files, { deflate = false, encrypted = false, says = null } = {}) {
     const parts = [];
     const central = [];
     let at = 0;
-    for (const [name, data] of Object.entries(files)) {
+    for (const [name, own] of Object.entries(files)) {
+        const data = deflate ? deflateRawSync(own) : own;
+        const size = says ?? own.length;
         const path = text(name);
         const head = new Uint8Array(30);
         const view = new DataView(head.buffer);
         view.setUint32(0, 0x04034b50, true);
+        view.setUint16(6, Number(encrypted), true);
+        view.setUint16(8, deflate ? 8 : 0, true);
         view.setUint32(18, data.length, true);
-        view.setUint32(22, data.length, true);
+        view.setUint32(22, size, true);
         view.setUint16(26, path.length, true);
         const entry = new Uint8Array(46);
         const about = new DataView(entry.buffer);
         about.setUint32(0, 0x02014b50, true);
+        about.setUint16(8, Number(encrypted), true);
+        about.setUint16(10, deflate ? 8 : 0, true);
         about.setUint32(20, data.length, true);
-        about.setUint32(24, data.length, true);
+        about.setUint32(24, size, true);
         about.setUint16(28, path.length, true);
         about.setUint32(42, at, true);
         parts.push(head, path, data);

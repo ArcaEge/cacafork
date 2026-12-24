@@ -938,6 +938,10 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-files-row:hover { background: var(--cad-hover); }
 .cad-root .cad-files-row:focus-visible { outline: 2px solid var(--cad-pick-line); outline-offset: -2px; }
 .cad-root .cad-files-row.is-selected { background: var(--cad-pick); box-shadow: inset 2px 0 var(--cad-pick-line); }
+/* A zip being opened says so where its files will be. */
+.cad-root .cad-files-opening { padding: 0 calc(12 * var(--px)) calc(6 * var(--px)) calc(28 * var(--px)); }
+.cad-root .cad-files-opening .cad-files-status { margin: calc(3 * var(--px)) 0; overflow-wrap: anywhere; }
+.cad-root .cad-files-opening .cad-file-save { vertical-align: middle; }
 /* Files line up with the names of the folders beside them. */
 .cad-root .cad-files-file { padding-left: calc(28 * var(--px)); }
 
