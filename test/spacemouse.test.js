@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { connect } from '../viewer/src/spacemouse/driver.js';
-import { follower, FOLLOW, speedsOf, SPEEDS } from '../viewer/src/spacemouse/feel.js';
+import { follower, speedsOf, SPEEDS } from '../viewer/src/spacemouse/feel.js';
 import { isSpaceMouse } from '../viewer/src/spacemouse/gamepad.js';
-import { createSpaceMouse, mayReachDriver } from '../viewer/src/spacemouse/index.js';
+import { createSpaceMouse, driverAccess } from '../viewer/src/spacemouse/index.js';
 import { heightOf, leveller, move } from '../viewer/src/spacemouse/view.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
@@ -64,30 +64,31 @@ test('the model goes the way the cap is pushed', () => {
     assert.equal(strongest(0, 0, 69, 0, 0, 350), 'twist -1');
     assert.equal(strongest(0, 239, 42, 294, 48, 6), 'pitch 1');
     assert.equal(strongest(248, 0, 149, -38, -299, 2), 'roll -1');
-    // A hand resting on it moves nothing.
-    assert.ok(speedsOf([0.03, -0.02, 0.01, 0, 0.04, -0.04]).every((speed) => !speed));
+    // The least that a device says moves it, and what rounding leaves doesn't.
+    assert.ok(speedsOf([1, 1, 1, 1, 1, 1].map((one) => one / 350)).every((speed) => speed !== 0));
+    assert.ok(speedsOf([2e-5, -2e-5, 0, 2e-5, -2e-5, 0]).every((speed) => !speed));
 });
 
-test('a light push is slow, and a fast move takes no force', () => {
+test('the harder the push the faster, and a fast move takes little force', () => {
     const at = (push) => speedsOf([push, 0, 0, 0, 0, 0])[0];
-    // What 0.1.15 did, which was easy to go slowly with and hard to go fast.
+    // What 0.1.15 did, which was hard to go fast with.
     const before = (push) => ((push - 0.04) / 0.96) ** 1.6;
-    assert.ok(at(0.1) < before(0.1) * 1.1);
     assert.ok(at(0.5) > before(0.5) * 2);
-    // What took all of its way now takes little over half.
-    assert.ok(at(0.56) > before(1));
+    // What took all of its way now takes half.
+    assert.ok(at(0.5) > before(1));
     near(at(1), SPEEDS.move.GENTLE + SPEEDS.move.STRONG);
     near(at(3), at(1));
-    for (let push = 0.05; push < 1; push += 0.01) assert.ok(at(push + 0.01) > at(push));
+    for (let push = 0.01; push < 1; push += 0.01) assert.ok(at(push + 0.01) > at(push));
     near(at(-0.5), -at(0.5));
 });
 
 test('the speed follows smoothly, as far on a slow page as on a fast one, and stops', () => {
+    const times = { follow: 35, letGo: 20 };
     const full = [2, 0, 0, 0, 0, 0];
     const none = [0, 0, 0, 0, 0, 0];
     // Pushed for half a second, then let go.
     const run = (rate) => {
-        const speeds = follower();
+        const speeds = follower(times);
         let [way, last, jump] = [0, 0, 0];
         const each = 1 / rate;
         for (let k = 0; k < rate / 2; k++) {
@@ -114,12 +115,21 @@ test('the speed follows smoothly, as far on a slow page as on a fast one, and st
     // It hardly goes on: less than what a twentieth of a second does.
     assert.ok(usual.way < 2 * 0.5);
     // Readings that come every other frame don't make it stutter.
-    const speeds = follower();
+    const speeds = follower(times);
     const seen = [];
     for (let k = 0; k < 60; k++) seen.push(speeds.next([k >> 1, 0, 0, 0, 0, 0], 1 / 60)[0]);
     const steps = seen.slice(20).map((speed, k, all) => (k ? speed - all[k - 1] : 0.5));
     assert.ok(steps.every((step) => step > 0.3 && step < 0.7));
-    assert.ok(FOLLOW < 60);
+});
+
+test('with no time to follow in, the speed is what the cap says', () => {
+    const speeds = follower({ follow: 0, letGo: 0 });
+    for (const seconds of [0, 1e-6, 1 / 240, 1 / 60, 0.1]) {
+        speeds.next([2, 0, 0, 0, 0, -1], seconds);
+        assert.deepEqual(speeds.next([2, 0, 0, 0, 0, -1], seconds), [2, 0, 0, 0, 0, -1]);
+        assert.ok(speeds.next([0, 0, 0, 0, 0, 0], seconds).every(Number.isFinite));
+        assert.ok(speeds.still);
+    }
 });
 
 for (const [name, perspective] of KINDS) {
@@ -231,23 +241,28 @@ for (const up of [[0, 1, 0], [0, 0, 1]]) {
     });
 }
 
-test('looks for the driver only where the browser asks nobody anything', async () => {
+test('looks for the driver where nobody is asked, and in Chromium on a Mac', async () => {
     const permissions = (state) => ({ query: async ({ name }) => { assert.equal(name, 'loopback-network'); return { state }; } });
     const unknown = { query: async () => { throw new TypeError('no such permission'); } };
     const safari = { platform: 'MacIntel', vendor: 'Apple Computer, Inc.', permissions: unknown };
     const firefox = { platform: 'Win32', vendor: '' };
     const chrome = { platform: 'MacIntel', userAgentData: { platform: 'macOS' }, vendor: 'Google Inc.' };
-    assert.equal(await mayReachDriver(safari), true);
-    assert.equal(await mayReachDriver({ ...safari, maxTouchPoints: 5 }), false); // an iPad
-    for (const browser of [firefox, { ...firefox, platform: 'MacIntel' }, chrome]) {
-        for (const state of ['prompt', 'denied']) assert.equal(await mayReachDriver({ ...browser, permissions: permissions(state) }), false);
-        assert.equal(await mayReachDriver({ ...browser, permissions: unknown }), false);
-        assert.equal(await mayReachDriver(browser), false);
-        assert.equal(await mayReachDriver({ ...browser, permissions: permissions('granted') }), true);
+    assert.equal(await driverAccess(safari), 'yes');
+    assert.equal(await driverAccess({ ...safari, maxTouchPoints: 5 }), 'no'); // an iPad
+    for (const browser of [firefox, { ...firefox, platform: 'MacIntel' }]) {
+        for (const state of ['prompt', 'denied']) assert.equal(await driverAccess({ ...browser, permissions: permissions(state) }), 'no');
+        assert.equal(await driverAccess({ ...browser, permissions: unknown }), 'no');
+        assert.equal(await driverAccess(browser), 'no');
+        assert.equal(await driverAccess({ ...browser, permissions: permissions('granted') }), 'yes');
     }
+    for (const [state, access] of [['prompt', 'ask'], ['denied', 'no'], ['granted', 'yes']]) assert.equal(await driverAccess({ ...chrome, permissions: permissions(state) }), access);
+    // One from before the permission had this name, or a fork without it.
+    assert.equal(await driverAccess({ ...chrome, permissions: unknown }), 'ask');
     // Neither needs it: one lists the device, and the other has no driver.
-    assert.equal(await mayReachDriver({ userAgentData: { platform: 'Windows' }, permissions: permissions('granted') }), false);
-    assert.equal(await mayReachDriver({ platform: 'Linux x86_64', permissions: permissions('granted') }), false);
+    for (const state of ['prompt', 'granted']) {
+        assert.equal(await driverAccess({ userAgentData: { platform: 'Windows' }, permissions: permissions(state) }), 'no');
+        assert.equal(await driverAccess({ platform: 'Linux x86_64', permissions: permissions(state) }), 'no');
+    }
 });
 
 // ---- 3Dconnexion's driver ----
@@ -481,9 +496,9 @@ test('one that is plugged in moves the view, while the page is in front', async 
     // The driver's wheel turns are dropped in the view, and only there.
     assert.equal(wheel(page, 'inside'), true);
     assert.equal(wheel(page, 'outside'), false);
-    // Let go, it stops in a moment.
-    pad.axes = [0.01, 0, -0.02, 0, 0, 0];
-    for (let k = 0; k < 20; k++) page.draw();
+    // Let go, it stops, and the driver's last wheel turns are dropped too.
+    pad.axes = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < 5; k++) page.draw();
     assert.equal(page.frames.length, 0);
     assert.equal(wheel(page, 'inside'), true);
     page.draw(200);
@@ -525,6 +540,31 @@ test('one that is plugged in moves the view, while the page is in front', async 
     assert.equal(page.frames.length + page.timers.size, 0);
     plugIn(page, [1, 0, 0, 0, 0, 0]);
     assert.equal(view.log.at(-1), 'begin');
+    gone.abort();
+});
+
+test('a hand lying on the cap leaves the mouse its wheel and the view cube its turn', async () => {
+    const { page, mouse, gone } = browser();
+    const view = viewOf();
+    mouse.attach(view, gone.signal);
+    const pad = plugIn(page, [1 / 350, 0, 0, 0, 0, 0]);
+    for (let k = 0; k < 10; k++) page.draw();
+    assert.ok(view.target.x < 0);
+    assert.ok(!view.log.includes('begin'));
+    assert.equal(wheel(page, 'inside'), false);
+    // Pushed on purpose it has the view, and then not.
+    pad.axes = [0.5, 0, 0, 0, 0, 0];
+    page.draw();
+    assert.equal(view.log.filter((what) => what === 'begin').length, 1);
+    assert.equal(wheel(page, 'inside'), true);
+    pad.axes = [1 / 350, 0, 0, 0, 0, 0];
+    page.draw();
+    page.draw(200);
+    assert.equal(wheel(page, 'inside'), false);
+    // What rounding leaves of a cap at rest doesn't keep the page drawing.
+    pad.axes = [2e-5, 0, 0, 0, 0, 0];
+    for (let k = 0; k < 5; k++) page.draw();
+    assert.equal(page.frames.length, 0);
     gone.abort();
 });
 
@@ -598,4 +638,45 @@ test('no driver there is not worth a word', async (t) => {
     assert.equal(looked, 1);
     assert.equal(page.timers.size, 0);
     assert.ok(warned.every(({ mock }) => mock.callCount() === 0));
+});
+
+test('Chromium on a Mac is given time to ask, once, and a no is taken', async () => {
+    const chrome = (state) => ({ platform: 'MacIntel', userAgentData: { platform: 'macOS' }, permissions: { query: async () => ({ state: state.now }) } });
+    const state = { now: 'prompt' };
+    const { page, mouse, gone } = browser({ driver: true, ...chrome(state) });
+    const waits = [];
+    const later = page.setTimeout;
+    page.setTimeout = (step, ms) => { waits.push(ms); return later(step, ms); };
+    let [asked, answer] = [0, null];
+    const reach = page.fetch;
+    page.fetch = (...rest) => { asked += 1; return new Promise((resolve, reject) => { answer = (yes) => (yes ? resolve(reach(...rest)) : reject(new TypeError('Failed to fetch'))); }); };
+    assert.equal(asked, 0); // not before there is a view
+    mouse.attach(viewOf(), gone.signal);
+    await wait(5);
+    assert.equal(asked, 1);
+    assert.ok(waits.includes(120000));
+    // Waved away: the next view, and coming back to the page, don't ask again.
+    answer(false);
+    await wait(5);
+    mouse.attach(viewOf(), gone.signal);
+    page.dispatchEvent(new Event('focus'));
+    await wait(5);
+    assert.equal(asked, 1);
+    // Allowed since, in the browser's settings.
+    state.now = 'granted';
+    mouse.attach(viewOf(), gone.signal);
+    await wait(5);
+    assert.equal(asked, 2);
+    const before = FakeDriver.last;
+    answer(true);
+    await wait(20);
+    assert.notEqual(FakeDriver.last, before);
+    assert.ok(FakeDriver.last.updates().some(({ focus }) => focus === true));
+    gone.abort();
+    FakeDriver.last.close();
+
+    const refused = browser(chrome({ now: 'denied' })); // fails if it looks
+    refused.mouse.attach(viewOf(), refused.gone.signal);
+    await wait(5);
+    refused.gone.abort();
 });

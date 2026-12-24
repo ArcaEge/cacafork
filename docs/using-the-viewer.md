@@ -37,21 +37,23 @@ The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide
 
 ### SpaceMouse
 
-A 3Dconnexion SpaceMouse that is plugged in moves the 3D view, of designs and of circuit boards. There is nothing to press or set, and the browser never asks anything. The mouse, touch and keys go on working beside it. All the viewers on a page share one SpaceMouse, which moves the one last pointed at, and only while the page is in front.
+A 3Dconnexion SpaceMouse that is plugged in moves the 3D view, of designs and of circuit boards. There is nothing to press or set, but for one question that Chromium asks on a Mac. The mouse, touch and keys go on working beside it. All the viewers on a page share one SpaceMouse, which moves the one last pointed at, and only while the page is in front.
 
-That leaves out the browsers that can only do it after a question:
+It depends on the browser:
 
 | | Works in |
 | --- | --- |
-| Chrome, Edge and others built on Chromium | Windows, and a Mac without 3DxWare, 3Dconnexion's driver. On a Mac 3DxWare keeps the device from the browser, and Chrome asks before a page may reach 3DxWare. On Linux it depends on whether the system counts the device as a joystick, which most don't |
+| Chrome, Edge and others built on Chromium | Windows and a Mac. On a Mac 3DxWare, 3Dconnexion's driver, keeps the device from the browser, so the viewer goes through 3DxWare, and the browser asks first whether the page may reach other apps on the device. On Linux it depends on whether the system counts the device as a joystick, which most don't |
 | Safari | a Mac with 3DxWare 10 running |
 | Firefox | nowhere by itself: it doesn't list a SpaceMouse, and asks before a page may reach 3DxWare |
 
-Where someone has already allowed the page to reach apps on their device, Chrome on a Mac and Firefox go through 3DxWare too.
+The viewer looks for 3DxWare when it opens something in 3D, so that is when the question comes, on any page with the viewer in it. After a no it isn't asked again: it can be changed in the browser's settings for the site, under "Apps on device". Firefox goes through 3DxWare only where someone has already allowed the page to.
+
+The rest is for a SpaceMouse the browser lists itself.
 
 Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted stands up again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
-If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad`.
+If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad` and `loopback-network`.
 
 ### While it opens
 

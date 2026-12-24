@@ -1,34 +1,39 @@
 // How a SpaceMouse feels, where the browser reads it: every number to tune is
 // here. (Through 3Dconnexion's driver, 3DxWare's settings say.)
 
-// A push counts from 0 to 1, where 1 is the cap at its stop. Up to REST is a
-// hand lying on it, or a knock on the desk.
-export const REST = 0.04;
+// A push counts from 0 to 1, where 1 is the cap at its stop. Up to REST moves
+// nothing: at 0, the least push does.
+export const REST = 0;
+// Less than one step of the device, which counts to about 350. Not a push, but
+// what may be left over where the browser works out a cap at rest.
+const NONE = 0.001;
 
 // What each kind of move does in a second, as GENTLE x push^SOFT + STRONG x
-// push^HARD. The first part is what a light push does, and the second takes
-// over from about a third of the way, so that going fast needs no force.
+// push^HARD. The first part is what a light push does: with SOFT under 1 it is
+// quick to start. The second takes over from a little past half way, for going
+// fast.
 //
 //   move  heights of the view, so it is as fast zoomed in as out
 //   zoom  times over, as a power of e
 //   turn  radians, about each axis
-export const SOFT = 1.6;
+export const SOFT = 0.65;
 export const HARD = 3;
 export const SPEEDS = {
-    move: { GENTLE: 1, STRONG: 4 },
-    zoom: { GENTLE: 1.5, STRONG: 4.5 },
-    turn: { GENTLE: 2.5, STRONG: 7.5 },
+    move: { GENTLE: 0.9091, STRONG: 3.636 },
+    zoom: { GENTLE: 1.364, STRONG: 4.091 },
+    turn: { GENTLE: 2.273, STRONG: 6.818 },
 };
 
-// The speed follows the push a little behind, in milliseconds: more is
-// smoother and lazier. It smooths over readings that come less often than the
-// page draws, and makes a move start and end softly. Letting go is quicker.
-export const FOLLOW = 35;
-export const LET_GO = 20;
+// How far the speed follows behind the push, in milliseconds, as it grows and
+// as it is let go. At 0 it goes at once with the cap. More is smoother and
+// lazier: it smooths over readings that come less often than the page draws,
+// and makes a move start and end softly.
+export const FOLLOW = 0;
+export const LET_GO = 0;
 
 const speedOf = (value, { GENTLE, STRONG }) => {
     const push = (Math.min(1, Math.abs(value)) - REST) / (1 - REST);
-    return push <= 0 ? 0 : Math.sign(value) * (GENTLE * push ** SOFT + STRONG * push ** HARD);
+    return push < NONE ? 0 : Math.sign(value) * (GENTLE * push ** SOFT + STRONG * push ** HARD);
 };
 
 // The speeds that six axes ask for, in the order the device has them. It
@@ -44,8 +49,9 @@ export function speedsOf([x, y, z, aboutX, aboutY, aboutZ]) {
 const STOPPED = 0.005;
 
 // Speeds that follow what is asked of them. Two followers in a row, so that a
-// move speeds up smoothly too, rather than with a start.
-export function follower() {
+// move speeds up smoothly too, rather than with a start. The times are those
+// above, unless a test has its own.
+export function follower({ follow, letGo } = {}) {
     const near = [0, 0, 0, 0, 0, 0];
     const now = [0, 0, 0, 0, 0, 0];
     return {
@@ -59,7 +65,8 @@ export function follower() {
                 let sum = 0;
                 for (let step = 0; step < steps; step++) {
                     const slower = Math.abs(asked[k]) < Math.abs(near[k]) || asked[k] * near[k] < 0;
-                    const share = 1 - Math.exp(-each / (slower ? LET_GO : FOLLOW));
+                    const behind = slower ? letGo ?? LET_GO : follow ?? FOLLOW;
+                    const share = behind > 0 ? 1 - Math.exp(-each / behind) : 1;
                     const before = now[k];
                     near[k] += (asked[k] - near[k]) * share;
                     now[k] += (near[k] - now[k]) * share;
