@@ -8,7 +8,7 @@ import { createStatic } from './static.js';
 //
 //   PORT           8080
 //   PROXY          "off" to serve the site alone
-//   PROXY_MAX_MB   200
+//   PROXY_MAX_MB   500
 //   LCSC           "off" to look up no prices at LCSC
 //   TRUST_PROXY    how many reverse proxies stand in front of this one. Their
 //                  X-Forwarded-For says who the visitor is; without them the

@@ -58,10 +58,26 @@ function sharedShape(body) {
 // share: three.js would go on drawing them from buffers that are gone.
 export function letGo(object) {
     object.traverse((part) => {
-        if (part.userData.shares) for (const name of ['position', 'normal']) part.geometry.deleteAttribute(name);
+        if (part.userData.shares) for (const name of ['position', 'normal', 'color']) part.geometry.deleteAttribute(name);
         part.geometry?.dispose();
         part.material?.dispose();
     });
+}
+
+// One colour for each corner, from sRGB as unc gives it. Copies of a body that
+// are painted alike have the same list, and share this too.
+const linears = new WeakMap();
+function cornerColours(colors) {
+    if (!linears.has(colors)) {
+        const linear = new Float32Array(colors.length);
+        const c = new THREE.Color();
+        for (let k = 0; k < linear.length; k += 3) {
+            c.setRGB(colors[k], colors[k + 1], colors[k + 2], THREE.SRGBColorSpace);
+            linear[k] = c.r; linear[k + 1] = c.g; linear[k + 2] = c.b;
+        }
+        linears.set(colors, new THREE.BufferAttribute(linear, 3));
+    }
+    return linears.get(colors);
 }
 
 // `paint` is themeOf's: it gives a material one of the theme's colours.
@@ -76,15 +92,7 @@ export function bodyObject(body, label, paint) {
     // when faces have their own; the theme's otherwise.
     const color = new THREE.Color();
     if (body.color) color.setRGB(...body.color, THREE.SRGBColorSpace);
-    if (body.colors) {
-        const linear = new Float32Array(body.colors.length);
-        const c = new THREE.Color();
-        for (let k = 0; k < linear.length; k += 3) {
-            c.setRGB(body.colors[k], body.colors[k + 1], body.colors[k + 2], THREE.SRGBColorSpace);
-            linear[k] = c.r; linear[k + 1] = c.g; linear[k + 2] = c.b;
-        }
-        geometry.setAttribute('color', new THREE.BufferAttribute(linear, 3));
-    }
+    if (body.colors) geometry.setAttribute('color', cornerColours(body.colors));
     geometry.userData = {};
     const group = new THREE.Group();
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({

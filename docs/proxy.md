@@ -14,8 +14,8 @@ It is only for that. It fetches whatever address a stranger types, from inside y
 
 | | |
 | --- | --- |
-| Size | 200 MB, or `PROXY_MAX_MB` |
-| Time | 5 minutes in all, 20 seconds with nothing arriving |
+| Size | 500 MB, or `PROXY_MAX_MB` |
+| Time | 15 minutes in all, 20 seconds with nothing arriving |
 | Redirects | 5 |
 | For each visitor | 30 links a minute, 4 at once |
 | For everyone | 32 at once |
