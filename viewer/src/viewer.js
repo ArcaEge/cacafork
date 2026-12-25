@@ -390,9 +390,20 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             // Not in exploded view, where the parts aren't where their joints
             // have them.
             const solves = (cluster) => !explode.on && joints.solves(cluster);
+            const poses = () => joints.clusters.map((cluster) => moved(groupsOf(cluster)[0]).elements.slice());
             return {
                 // Every cluster's pose now, against where it was drawn.
-                poses: () => joints.clusters.map((cluster) => moved(groupsOf(cluster)[0]).elements.slice()),
+                poses,
+                // For a drag the solver doesn't follow: the move, in world
+                // space, that brings the cluster back within its joint's
+                // limits, or null. Not in exploded view, nor with a unc too
+                // old to know limits.
+                limit(cluster) {
+                    if (explode.on || !joints.limit) return null;
+                    model.updateMatrixWorld(true);
+                    const back = joints.limit(poses(), cluster.index);
+                    return back ? model.matrixWorld.clone().multiply(new THREE.Matrix4().fromArray(back)).multiply(model.matrixWorld.clone().invert()) : null;
+                },
                 // Puts every cluster where `poses` says.
                 place(poses) {
                     model.updateMatrixWorld(true);
@@ -510,17 +521,17 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             showMotion();
             render();
         }
-        // A line under the toolbar saying what the joint lets the part do.
+        // A line under the toolbar saying why a part can't move as dragged.
         const motionNote = el('p', 'cad-motion');
         motionNote.hidden = true;
         stage.append(motionNote);
+        // Only for a part that can't move, or whose joint isn't followed.
         function showMotion() {
-            if (!motion || !selected) { motionNote.hidden = true; return; }
+            if (!motion || !selected || (!motion.locked && !motion.free)) { motionNote.hidden = true; return; }
             const name = motion.name ? ` (${motion.name})` : '';
             motionNote.textContent = motion.locked
                 ? `${motion.label === 'Grounded' ? 'Grounded' : `Held by its joints${name}`}: it can't move here.`
-                : motion.free ? `Joint${name} not supported here, so it moves freely.`
-                    : `${motion.label} joint${name}: moves as its joints allow, and what's joined or geared to it follows.`;
+                : `Joint${name} not supported here, so it moves freely.`;
             motionNote.hidden = false;
         }
         const changed = () => {
@@ -533,6 +544,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // grabbed (where the gizmo is) in the dragged cluster's own drawn
         // coordinates, and the cluster's pose when the drag began.
         let solving = null;
+        // Whether a drag the solver didn't follow was stopped at a limit, so
+        // the gizmo goes back onto the part when it ends.
+        let held = false;
         gizmo.addEventListener('mouseDown', () => {
             onGizmo = true;
             if (picks.length) setPicks([]);
@@ -586,6 +600,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                     .premultiply(object.parent.matrixWorld.clone().invert());
                 matrix.decompose(object.position, object.quaternion, object.scale);
             }
+            // Past the joint's limits: back to them, with what hangs off it.
+            const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
+            const back = cluster && motion && !motion.locked && motion.limits ? mechanism.limit(cluster) : null;
+            if (back) {
+                for (const object of movers) object.updateMatrixWorld(true);
+                for (const object of movers) {
+                    const matrix = back.clone().multiply(object.matrixWorld)
+                        .premultiply(object.parent.matrixWorld.clone().invert());
+                    matrix.decompose(object.position, object.quaternion, object.scale);
+                }
+                held = true;
+            }
         });
         modeButtons.forEach((b) => b.addEventListener('click', () => {
             gizmo.setMode(b.dataset.cadMode);
@@ -595,6 +621,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // After a drag the solver followed, the gizmo goes back onto the
         // joint (or the part's middle), wherever the drag left it.
         gizmo.addEventListener('mouseUp', () => {
+            if (held) {
+                held = false;
+                if (selected) placePivot();
+                render();
+            }
             if (!solving) return;
             solving = null;
             const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
