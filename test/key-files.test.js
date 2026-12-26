@@ -29,6 +29,7 @@ describe('key files', () => {
     it('puts whole designs before their parts, old versions and meshes', () => {
         assert.deepEqual(listed({ 'arm v1.step': 900, 'arm v2.step': 1000, 'arm v2 (1).step': 1000, 'screw.step': 10, 'arm.stl': 5000, 'arm.f3d': 700 })['3D'],
             ['arm v2.step', 'arm.f3d', '- arm v2 (1).step', '- arm v1.step', '- screw.step', '- arm.stl']);
+        assert.deepEqual(listed({ 'arm.x_t': 900, 'plate.X_B': 800, 'arm.stl': 5000 })['3D'], ['arm.x_t', 'plate.X_B', '- arm.stl']);
         assert.deepEqual(listed({ 'lamp.SLDASM': 5, 'arm.SLDPRT': 9 })['3D'], ['lamp.SLDASM', '- arm.SLDPRT']);
         // A board's own models give way to the case, unless there is no case.
         const board = { 'pcb/b.kicad_pcb': 1, 'pcb/3d/usb.step': 900 };
