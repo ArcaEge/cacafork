@@ -30,7 +30,7 @@ SOFTWARE.
 // no preview to be one of them.
 
 const set = (words) => new Set(words.split(' '));
-const SOLID = set('step stp iges igs brep brp x_t x_b');
+const SOLID = set('step stp iges igs brep brp x_t x_b xmt_txt xmt_bin');
 const ASSEMBLY = set('fcstd f3d f3z sldasm iam');
 const PART_OF = { sldprt: 'sldasm', ipt: 'iam' };
 const MESH = set('stl obj ply 3mf gltf glb dae fbx amf wrl 3ds blend');

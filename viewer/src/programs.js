@@ -68,7 +68,9 @@ const plain = (name, more = {}) => ({
     ...more,
 });
 const EXCHANGE = plain('a CAD program');
-const STEP = plain('a CAD program', { up: "Which axis points up (a guess, as STEP files don't say)" });
+const guessed = (format) => plain('a CAD program', { up: `Which axis points up (a guess, as ${format} files don't say)` });
+const STEP = guessed('STEP');
+const PARASOLID = guessed('Parasolid');
 
 const photo = (mime) => ({ label: 'Image', picture: mime });
 const text = (label = 'Text') => ({ label, text: true });
@@ -96,6 +98,10 @@ export const KINDS = {
     '.iges': { app: EXCHANGE },
     '.brep': { app: EXCHANGE },
     '.brp': { app: EXCHANGE },
+    '.x_t': { app: PARASOLID },
+    '.x_b': { app: PARASOLID },
+    '.xmt_txt': { app: PARASOLID },
+    '.xmt_bin': { app: PARASOLID },
     '.stl': { app: plain('a slicer or CAD program') },
     '.3mf': { app: plain('a slicer or CAD program', { componentWord: 'plates' }) },
     '.obj': { app: plain('a CAD program') },
