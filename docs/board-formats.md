@@ -20,14 +20,62 @@ A model can be there as STEP and as VRML (`.wrl`), and either will do. **VRML on
 
 ## KiCad 4 and 5: `.sch` (caca's own)
 
-A text format of its own that starts with `EESchema Schematic File`. `.sch` is Eagle's ending too, so the first line decides.
+A text format of its own that starts with `EESchema Schematic File`. `.sch` is Eagle's ending too, so the first line decides. Each line is words with spaces between them. A word can be in quotes, with `\"` for a quote inside.
 
-- A line begins with what it is: `$Comp` to `$EndComp`, `Wire`, `Text`, `Connection`, `NoConn`, `$Sheet`.
-- Lengths are in mils, thousandths of an inch, with Y down. **In the library Y goes up.**
-- Symbols aren't in the schematic. They are drawn from the library that KiCad saves beside it, whose name ends in `-cache.lib`. Without it there are only wires and labels.
-- A symbol's last lines are a 2 by 2 matrix that turns and mirrors it.
-- A sheet that is used more than once has the other names of its parts in `AR` lines, each with the path it is for.
-- A power symbol's net is named after its **pin**, and not after its value as in later versions.
+Lengths are in mils, thousandths of an inch, with Y down. **In the library Y goes up.** Numbers below count the words after the first.
+
+### The schematic
+
+| Line | What it holds |
+| --- | --- |
+| `$Descr A4 11693 8268` | the paper: its name, width and height |
+| `Wire Wire Line`, `Wire Bus Line` | a wire or a bus. The **next line** has x1 y1 x2 y2 |
+| `Entry Wire Line` | a bus entry, in the same way |
+| `Connection ~ 4500 3200` | a junction at x, y |
+| `NoConn ~ 4500 3200` | a no-connect cross |
+| `Text Label 4500 3200 0 50 ~ 0` | text: its kind, x, y, which way it goes (0 to 3, a quarter turn each), its size. The **next line** is the text, with `\n` for a line break |
+| `$Comp` to `$EndComp` | a symbol |
+| `$Sheet` to `$EndSheet` | a sheet inside this one |
+
+The kinds of text are `Label` (of this sheet), `GLabel` (everywhere), `HLabel` (joined to the sheet's pin above) and `Notes`. A label's text runs to the right for 0, but a `GLabel`'s or `HLabel`'s runs to the left for 0 and to the right for 2.
+
+In a `$Comp`:
+
+| Line | What it holds |
+| --- | --- |
+| `L Device:R R1` | the symbol's name in the library, and its reference |
+| `U 1 1 5A3B2C1D` | which unit of it, which of its two drawings, its stamp |
+| `P 4500 3200` | where it is |
+| `F 0 "R1" H 4570 3246 50 0000 L CNN` | a field: its number (0 reference, 1 value, 2 footprint, 3 datasheet, then the user's own), its text, `H` or `V`, x, y, size, flags (the last digit is 1 when it is hidden), how it is lined up sideways, and up and down with its style |
+| `AR Path="/5A3B…/5A3C…" Ref="R7" Part="1"` | its reference on one use of the sheet, see below |
+| two lines that begin with a tab | the unit and place again, then a matrix `a b c d` |
+
+The matrix turns and mirrors the symbol, and also takes Y from up to down. A point (px, py) of the library's drawing is at x = X + a px + b py, y = Y + c px + d py. One that isn't turned has `1 0 0 -1`.
+
+In a `$Sheet`: `S x y width height`, `U` and its stamp, `F0 "name" size`, `F1 "file.sch" size`, and from `F2` on its pins: `F2 "SDA" I L 4000 3300 50`, with a name, a kind, which side it is on, x, y and size.
+
+- **A sheet that is used more than once** is one file. A use is known by its path: `/` and the stamps of the `$Sheet`s down to it, from the top. A symbol's path is that, `/` and its own stamp. The `AR` line with that path has its reference there. Without one it is the `L` line's.
+- The top sheet is the one that no other names.
+
+### The library
+
+Symbols aren't in the schematic. They are drawn from the library that KiCad saves beside it, whose name ends in `-cache.lib`. Without it there are only wires and labels, and caca draws each symbol as a circle. It starts with `EESchema-LIBRARY`, and a line that starts with `#` is a comment. Look a symbol up by its name with the `:` made a `_`, then as it is, then by what comes after the `:`.
+
+`DEF name reference 0 offset numbers names units L kind` to `ENDDEF` is a symbol. A `~` before the name is not part of it. `offset` is how far inside the pins their names are, or 0 for names above the pins. `numbers` and `names` are `Y` or `N`, for whether they are drawn. `kind` is `P` for a power symbol. `ALIAS` gives it more names. Between `DRAW` and `ENDDRAW` are its shapes:
+
+| Line | What it is |
+| --- | --- |
+| `S x1 y1 x2 y2 unit convert width fill` | a rectangle |
+| `P count unit convert width x1 y1 x2 y2 … fill` | a run of lines |
+| `C x y radius unit convert width fill` | a circle |
+| `A x y radius start end unit convert width fill` | an arc of less than half a turn, in **tenths of a degree** |
+| `T angle x y size hidden unit convert text` | text. An angle of 900 is upright, and `~` stands for a space |
+| `X name number x y length direction numbersize namesize unit convert type shape` | a pin |
+
+- A unit or convert of 0 is for all of them. Otherwise it is drawn only for a symbol with that one.
+- `fill` is `F` for the line's colour, `f` for the background's and `N` for none. A width of 0 is the usual one.
+- A pin's x, y is the end that a wire joins. It goes `length` from there towards the body, in its direction: `R`, `L`, `U` or `D`. A name of `~` is none. A `shape` that starts with `N` means that the pin is hidden.
+- **A power symbol's net** is named after its **pin** of type `W`, and not after its value as in later versions. A hidden pin of type `W` on any symbol joins the net of its name everywhere.
 
 ## Gerber and drill files
 
@@ -45,7 +93,42 @@ Not read: aperture blocks (`%AB*%`).
 
 ## Interactive BOMs: `.html`
 
-The page that KiCad's Interactive HTML BOM add-on makes has the board in it as `var pcbdata =`, either as JSON or as `JSON.parse(LZString.decompressFromBase64("…"))`. EasyEDA's has it after `window.files = `, in units of 10 mils. The data is cut out of the text and parsed. **None of the page's scripts are run.**
+The page that KiCad's Interactive HTML BOM add-on makes has the board in it, after `var pcbdata = `, and its settings after `var config = `. Either is JSON, or `JSON.parse(LZString.decompressFromBase64("…"))`. To cut out plain JSON, count brackets from the first one, leaving out what is in strings. The data is cut out of the text and parsed. **None of the page's scripts are run.** The add-on's own repository describes the data in `DATAFORMAT.md`.
+
+Lengths are in millimetres with Y down, and angles in degrees. `F` is the front and `B` the back.
+
+| Field of `pcbdata` | What it holds |
+| --- | --- |
+| `metadata` | `title`, `revision`, `company`, `date` |
+| `edges_bbox` | `minx`, `miny`, `maxx`, `maxy` |
+| `edges` | drawings: the board's outline |
+| `drawings` | `silkscreen` and `fabrication`, each with `F` and `B`, lists of drawings. In older pages they are at the top, without `drawings` |
+| `footprints` (`modules` in older pages) | the parts: `ref`, `layer`, `bbox`, `pads`, `drawings` |
+| `tracks`, `zones` | `F` and `B`. Only there when the page was made with them |
+| `nets` | names |
+| `bom` | `both`, `F` and `B`, lists of groups, each a list of `[ref, footprint's number]`. `fields` has the values by the footprint's number, `skipped` the numbers left out |
+
+- **A drawing** has a `type`: `segment` (`start`, `end`), `rect` (the same), `circle` (`start` is the centre, `radius`), `arc` (`start`, `radius`, `startangle`, `endangle`), `curve` (`start`, `cpa`, `cpb`, `end`, a cubic Bézier), `polygon` (`pos`, `angle`, `polygons`). Any can have an `svgpath` in its place, a `width` and `filled`. Text has a `text` with `pos`, `height`, `thickness`, `angle` and `justify`, or no type and an `svgpath` with its strokes. `ref` or `val` set to 1 marks a part's reference or value.
+- **A pad** has `layers`, `pos`, `size`, `angle`, a `shape` (`rect`, `oval`, `circle`, `roundrect` with `radius`, `chamfrect` with `chamfpos` and `chamfratio`, or `custom` with `polygons` or an `svgpath`), and maybe `offset`, `net` and `pin1`. With the `type` `th` it has a hole, `drillsize` and `drillshape`.
+- **A track** has `start`, `end`, `width` and maybe `net`. With a `drillsize` it is a via, and with a `center`, `radius`, `startangle` and `endangle` an arc.
+- **Turning** goes the other way from the angle: a point p of a pad is at `pos` + p turned by −`angle`, with Y down.
+
+**LZString** in base64 is a stream of bits, six to a letter from the usual alphabet, the high one first. Numbers in it have their low bit first. It is LZW with a dictionary that starts with three codes: 0 is "a new letter in 8 bits follows", 1 the same in 16 bits, and 2 the end. The first code has 2 bits and later ones 3 and up, one more each time the dictionary has filled what the bits can count:
+
+```
+c = read 2 bits;  w = the letter that follows it;  dictionary = [-, -, -, w]
+bits = 3;  left = 4;  out = w
+loop:
+    c = read bits
+    if c == 2: stop
+    if c < 2:  add the letter that follows to the dictionary;  c = its number;  left -= 1, and grow
+    entry = dictionary[c],  or w + first letter of w  if c is the next number to be given out
+    out += entry;  add w + first letter of entry to the dictionary;  left -= 1, and grow
+    w = entry
+grow: if left == 0:  left = 2 ^ bits;  bits += 1
+```
+
+EasyEDA's page has its data after `window.files = `. In it `bom_merge` is JSON again, and its `data` too, with the parts in `designator_info`, and `web` is an SVG of the board, in units of 10 mils.
 
 ## Krita: `.kra`, `.krz`
 
