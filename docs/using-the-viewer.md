@@ -31,7 +31,7 @@ A double click on a body in the 3D view picks it up to move, and the browser ope
 
 In the browser, Shift with a click selects every body and component from the last one clicked to this one, and Ctrl (or Cmd) with a click adds one or takes it out. The switch of any of them, the buttons under the list or V then show or hide them all.
 
-Export, in the toolbar and under several selected, saves bodies as STEP, 3MF or STL: those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
+Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
 The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
 

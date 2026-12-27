@@ -68,7 +68,7 @@ An `ibom.html` is a page with scripts from whoever made it. It is never run: its
 
 Whatever is opened becomes one of unc's collections, even a single file, so there is one way through.
 
-OpenCascade (7.6 MB, for FreeCAD, STEP, IGES and BREP) is copied into the built site, and is only downloaded when a file needs it.
+OpenCascade (7.6 MB, for FreeCAD, STEP, IGES and BREP) is copied into the built site, and is only downloaded when a file needs it. So is cadmpeg, which comes with unc and reads other CAD programs' files and writes all exports but 3MF and STL: it is in a part for each format, of 2 to 13 MB.
 
 ## The server
 

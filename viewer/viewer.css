@@ -502,6 +502,7 @@ html.cad-locked { overflow: hidden; }
     border-radius: 4px;
     background: var(--cad-panel-solid);
     box-shadow: 0 6px 18px rgba(20, 28, 38, 0.18);
+    overflow-y: auto;
 }
 .cad-root .cad-menu[hidden] { display: none; }
 .cad-root .cad-menu-item {

@@ -31,6 +31,11 @@ describe('key files', () => {
             ['arm v2.step', 'arm.f3d', '- arm v2 (1).step', '- arm v1.step', '- screw.step', '- arm.stl']);
         assert.deepEqual(listed({ 'arm.x_t': 900, 'plate.X_B': 800, 'arm.stl': 5000 })['3D'], ['arm.x_t', 'plate.X_B', '- arm.stl']);
         assert.deepEqual(listed({ 'lamp.SLDASM': 5, 'arm.SLDPRT': 9 })['3D'], ['lamp.SLDASM', '- arm.SLDPRT']);
+        assert.deepEqual(listed({ 'lamp.iam': 5, 'arm.ipt': 9, 'arm.stl': 5 })['3D'], ['lamp.iam', '- arm.ipt', '- arm.stl']);
+        // Creo numbers each time a part is saved.
+        assert.deepEqual(listed({ 'arm.prt.9': 5, 'arm.prt.10': 5, 'lid.prt.2': 4 })['3D'], ['arm.prt.10', 'lid.prt.2', '- arm.prt.9']);
+        // What can't be drawn yet doesn't hide a mesh that can.
+        assert.deepEqual(listed({ 'house.skp': 1, 'house.stl': 1 })['3D'], ['house.skp', 'house.stl']);
         // A board's own models give way to the case, unless there is no case.
         const board = { 'pcb/b.kicad_pcb': 1, 'pcb/3d/usb.step': 900 };
         assert.deepEqual(listed(board)['3D'], ['pcb/3d/usb.step']);

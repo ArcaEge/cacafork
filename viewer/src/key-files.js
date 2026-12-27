@@ -30,10 +30,11 @@ SOFTWARE.
 // no preview to be one of them.
 
 const set = (words) => new Set(words.split(' '));
-const SOLID = set('step stp iges igs brep brp x_t x_b xmt_txt xmt_bin');
-const ASSEMBLY = set('fcstd f3d f3z sldasm iam');
-const PART_OF = { sldprt: 'sldasm', ipt: 'iam' };
-const MESH = set('stl obj ply 3mf gltf glb dae fbx amf wrl 3ds blend');
+const SOLID = set('step stp stpz stpa iges igs brep brp x_t x_b xmt_txt xmt_bin sat sab smt smb jt pvz');
+const ASSEMBLY = set('fcstd f3d f3z sldasm iam ad_asm easm catpart prt par psm 3dm ics shapr solidcraft onshape-bundle');
+const PART_OF = { sldprt: 'sldasm', ipt: 'iam', ad_prt: 'ad_asm', eprt: 'easm' };
+// (And designs whose shapes can't be read yet.)
+const MESH = set('stl obj ply 3mf gltf glb usd usda usdc usdz dae fbx amf wrl 3ds blend skp skb rvt rfa vwx z3 z3prt z3asm 3dxml prc');
 // Shapes too, but a project with any of the above is about those.
 const MADE = set('gcode scad');
 const BOARD = {
@@ -45,7 +46,7 @@ const GERBER = set('gbr ger gtl gbl gts gbs gto gbo gtp gbp gko gml gm gm1 gm2 g
 // What these are called means other things too, so one by itself says nothing.
 const LOOSE = set('art cmp sol stc sts plc pls exc');
 const TABLE = set('csv tsv xlsx xlsm xls ods');
-const DRAWING = set('dxf dwg pdf slddrw idw docx pptx');
+const DRAWING = set('dxf dwg pdf slddrw idw dft edrw docx pptx');
 const ARCHIVE = set('zip rar 7z tgz gz');
 const CODE = set('ino pde c h cc cpp cxx hh hpp s asm ld py rs go zig js mjs ts cs java lua json jsonc yaml yml toml ini cfg conf cmake overlay keymap dts dtsi uf2 hex sh');
 
@@ -73,7 +74,8 @@ const SHOWN = 12;
 const PART = 4;
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
-const endingOf = (name) => name.match(/\.([^./]+)$/)?.[1].toLowerCase() ?? '';
+// (Creo saves each version of a part as a file with a number after its ending.)
+const endingOf = (name) => name.replace(/(\.(?:prt|asm))\.\d+$/i, '$1').match(/\.([^./]+)$/)?.[1].toLowerCase() ?? '';
 
 // The folders that everything is in, such as an archive's one folder, say
 // nothing about any of it.
@@ -125,12 +127,13 @@ const nearest = (files) => {
 // parts, the newest version of each, and meshes only where there is no more.
 function designs(files, boards, suggested) {
     const versions = new Map(files.map((file) => {
-        const stem = file.name.slice(0, -file.ending.length - 1);
+        const creo = file.name.match(/\.(?:prt|asm)(\.\d+)$/i)?.[1] ?? '';
+        const stem = file.name.slice(0, file.name.length - creo.length - file.ending.length - 1);
         const plain = stem.replace(COPY, '');
         const version = plain.match(VERSION);
         const kind = SOLID.has(file.ending) ? 'solid' : file.ending;
         const key = `${file.folder}/${(version ? plain.slice(0, version.index) : plain).toLowerCase()}.${kind}`;
-        return [file, { key, rank: (version ? Number(version[2]) : 0) * 2 + (COPY.test(stem) ? 0 : 1) }];
+        return [file, { key, rank: (creo ? Number(creo.slice(1)) : version ? Number(version[2]) : 0) * 2 + (COPY.test(stem) ? 0 : 1) }];
     }));
     const newest = new Map();
     for (const { key, rank } of versions.values()) newest.set(key, Math.max(rank, newest.get(key) ?? 0));

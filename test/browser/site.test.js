@@ -119,12 +119,15 @@ describe('opening files', () => {
 
     test('several files: an OBJ finds its colours', async () => {
         const page = await visit();
-        await page.setInputFiles('#files', [file('box.obj', objBox([10, 20, 30], 'paint.mtl')), file('paint.mtl', mtl()), file('notes.txt', new TextEncoder().encode('one\ntwo'))]);
+        await page.setInputFiles('#files', [file('box.obj', objBox([10, 20, 30], 'paint.mtl')), file('paint.mtl', mtl()), file('notes.txt', new TextEncoder().encode('one\ntwo')), file('boot.asm', new TextEncoder().encode('start:\n    rjmp start\n'))]);
         await drawn(page);
         assert.equal(await page.locator('.cad-files-row.is-selected .cad-files-name').textContent(), 'box.obj');
         await picture(page, 'several-files');
         await page.getByRole('button', { name: /notes\.txt/ }).first().click();
         await page.locator('.cad-file-text', { hasText: 'two' }).waitFor();
+        // Solid Edge's assemblies are .asm as well.
+        await page.getByRole('button', { name: /boot\.asm/ }).first().click();
+        await page.locator('.cad-file-text', { hasText: 'rjmp' }).waitFor();
         assert.deepEqual(page.wrong, []);
         await page.context().close();
     });

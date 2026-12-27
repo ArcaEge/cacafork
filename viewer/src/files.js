@@ -79,10 +79,13 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         },
     };
 
-    if (kind.app) {
+    const showDesign = () => {
         const stage = el('div', 'cad-file-stage');
         box.append(stage);
         viewer = mount(stage, { app: kind.app, open: (asked) => entry.open(asked), ...options, onSummary: say });
+    };
+    if (kind.app && !kind.orText) {
+        showDesign();
         return handle;
     }
 
@@ -106,7 +109,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         showBoard().catch(failed);
         return handle;
     }
-    if (kind.text) {
+    if (kind.text || kind.orText) {
         const body = el('pre', 'cad-file-text');
         // The page's own way to show some text, if it has one for this file.
         const laidOut = async (text) => {
@@ -116,6 +119,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         entry.bytes().then(async (bytes) => {
             if (gone) return;
             if (kind.board && isBoardFile(kind, bytes)) { await showBoard(bytes); return; }
+            if (kind.app && !looksLikeText(bytes.subarray(0, TEXT_LIMIT), bytes.length > TEXT_LIMIT)) { showDesign(); return; }
             box.append(body);
             // A long table would take a while to show as text first.
             if (kind.table && options.renderText && bytes.length <= TABLE_LIMIT) {
