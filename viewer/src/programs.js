@@ -71,6 +71,18 @@ const EXCHANGE = plain('a CAD program');
 const guessed = (format) => plain('a CAD program', { up: `Which axis points up (a guess, as ${format} files don't say)` });
 const STEP = guessed('STEP');
 const PARASOLID = guessed('Parasolid');
+// The files of other CAD programs, which unc reads for their finished shapes.
+const program = (name) => plain(name, { up: `Which axis points up (a guess, where the ${name} file doesn't say)` });
+const INVENTOR = program('Inventor');
+const SOLID_EDGE = program('Solid Edge');
+const ALIBRE = program('Alibre Design');
+const SOLIDCRAFT = program('SolidCraft');
+const EDRAWINGS = program('eDrawings');
+const ZW3D = program('ZW3D');
+const SKETCHUP = program('SketchUp');
+const REVIT = program('Revit');
+const ACIS = guessed('ACIS');
+const USD = plain('a 3D program');
 
 const photo = (mime) => ({ label: 'Image', picture: mime });
 const text = (label = 'Text') => ({ label, text: true });
@@ -84,7 +96,8 @@ const noFilm = (name) => ({ label: 'Video', cannot: `Browsers can't play ${name}
 // `board` for a circuit board, `text` (and `table` for rows and columns of it),
 // `media` (a sound's or a video's type) or `picture` (a photo's type, or for the
 // picture inside a file, 'saved' for a SolidWorks drawing's and 'krita').
-// `cannot` says why there is no preview. A design's label is unc's.
+// `cannot` says why there is no preview, and `orText` that such a file is as
+// often text (assembly code is .asm too). A design's label is unc's.
 export const KINDS = {
     '.f3d': { app: FUSION },
     '.f3z': { app: FUSION },
@@ -102,6 +115,50 @@ export const KINDS = {
     '.x_b': { app: PARASOLID },
     '.xmt_txt': { app: PARASOLID },
     '.xmt_bin': { app: PARASOLID },
+    '.ipt': { app: INVENTOR },
+    '.iam': { app: INVENTOR },
+    '.catpart': { app: program('CATIA') },
+    '.prt': { app: program('NX or Creo'), orText: true },
+    '.par': { app: SOLID_EDGE, orText: true },
+    '.psm': { app: SOLID_EDGE, orText: true },
+    '.asm': { app: program('Solid Edge or Creo'), orText: true },
+    '.dft': { app: SOLID_EDGE, orText: true },
+    '.3dm': { app: program('Rhino') },
+    '.ics': { app: program('IronCAD'), orText: true },
+    '.ad_prt': { app: ALIBRE },
+    '.ad_asm': { app: ALIBRE },
+    '.shapr': { app: program('Shapr3D') },
+    '.sc': { app: SOLIDCRAFT, orText: true },
+    '.solidcraft': { app: SOLIDCRAFT },
+    '.onshape-bundle': { app: program('Onshape') },
+    '.sat': { app: ACIS },
+    '.sab': { app: ACIS },
+    '.smt': { app: ACIS },
+    '.smb': { app: ACIS },
+    '.stpz': { app: STEP },
+    '.stpa': { app: STEP },
+    '.pvz': { app: program('Creo View') },
+    '.eprt': { app: EDRAWINGS },
+    '.easm': { app: EDRAWINGS },
+    '.edrw': { app: EDRAWINGS },
+    '.jt': { app: guessed('JT') },
+    '.usd': { app: USD },
+    '.usda': { app: USD },
+    '.usdc': { app: USD },
+    '.usdz': { app: USD },
+    // unc can tell these and show the picture saved in them, but not yet read
+    // the shapes in them.
+    '.dwg': { app: program('AutoCAD') },
+    '.skp': { app: SKETCHUP },
+    '.skb': { app: SKETCHUP },
+    '.rvt': { app: REVIT },
+    '.rfa': { app: REVIT },
+    '.vwx': { app: program('Vectorworks') },
+    '.z3': { app: ZW3D },
+    '.z3prt': { app: ZW3D },
+    '.z3asm': { app: ZW3D },
+    '.3dxml': { app: program('3DXML') },
+    '.prc': { app: program('PRC') },
     '.stl': { app: plain('a slicer or CAD program') },
     '.3mf': { app: plain('a slicer or CAD program', { componentWord: 'plates' }) },
     '.obj': { app: plain('a CAD program') },
@@ -187,7 +244,8 @@ export const KINDS = {
     ...BOARD_KINDS,
 };
 
-const ending = (name) => (String(name).match(/\.[^./]+$/)?.[0] || '').toLowerCase();
+// (Creo saves each version of a part as a file with a number after its ending.)
+const ending = (name) => (String(name).replace(/(\.(?:prt|asm))\.\d+$/i, '$1').match(/\.[^./]+$/)?.[0] || '').toLowerCase();
 
 /** How a file of this name is previewed, or null when it can't be. */
 export const kindOf = (name) => KINDS[ending(name)] || null;

@@ -5,7 +5,9 @@ import { defineConfig } from 'vite';
 import { about } from './about.js';
 
 const root = import.meta.dirname;
-const occt = dirname(createRequire(import.meta.url).resolve('occt-import-js/package.json'));
+const require = createRequire(import.meta.url);
+const occt = dirname(require.resolve('occt-import-js/package.json'));
+const unc = dirname(require.resolve('@arcaege/unc/package.json'));
 
 // OpenCascade, copied beside the page as it is, licences included: unc loads
 // it by address, in a worker, when a file needs it.
@@ -26,17 +28,23 @@ const openCascade = {
     },
 };
 
-// The board reader comes built, so its licences are added to the rest.
-const boardLicences = {
-    name: 'board-licences',
-    writeBundle: { sequential: true, order: 'post', async handler({ dir }) { await appendFile(join(dir, 'licences.txt'), `\n\n${await readFile(resolve(root, '../viewer/src/boards/reader.licences.txt'), 'utf8')}`); } },
+// The board reader and unc's cadmpeg come built, so their licences are added to
+// the rest.
+const builtLicences = {
+    name: 'built-licences',
+    writeBundle: { sequential: true, order: 'post', async handler({ dir }) {
+        const files = [resolve(root, '../viewer/src/boards/reader.licences.txt'), join(unc, 'src/kernels/cadmpeg/licences.txt')];
+        // (unc has the second since 0.2.0.)
+        const texts = await Promise.all(files.map((file) => readFile(file, 'utf8').catch((error) => { if (file === files[0]) throw error; return ''; })));
+        await appendFile(join(dir, 'licences.txt'), texts.map((text) => `\n\n${text}`).join(''));
+    } },
 };
 
 export default defineConfig({
     root,
     // Relative addresses, so the built site works in any folder.
     base: './',
-    plugins: [openCascade, boardLicences, about()],
+    plugins: [openCascade, builtLicences, about()],
     build: { outDir: resolve(root, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1200, license: { fileName: 'licences.txt' } },
     worker: { format: 'es' },
     // unc finds its workers and WebAssembly beside its own files, which

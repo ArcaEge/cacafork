@@ -1,9 +1,17 @@
 import { button, el } from './dom.js';
 
-// Saving bodies as STEP, 3MF or STL: what is selected, or everything shown,
-// as it is at the timeline's marker. unc writes the files (`design.export`).
+// Saving bodies as a file: what is selected, or everything shown, as it is at the
+// timeline's marker. unc writes the files (`design.export`).
 export const FORMATS = [
-    ['step', 'STEP', 'Solids that other CAD programs can edit'],
+    ['step', 'STEP', 'Solids that nearly every CAD program opens'],
+    ['iges', 'IGES', 'Surfaces, for older CAD programs'],
+    ['x_b', 'Parasolid', 'Solids, for SolidWorks, NX, Solid Edge and Onshape'],
+    ['sldprt', 'SolidWorks', 'One part with every body, and no feature history'],
+    ['f3d', 'Fusion', 'Bodies with no timeline'],
+    ['fcstd', 'FreeCAD', 'Bodies with no feature history'],
+    ['3dm', 'Rhino', 'Solids and surfaces'],
+    ['solidcraft', 'SolidCraft', 'Bodies with no history'],
+    ['usdz', 'OpenUSD', 'For 3D scenes and AR'],
     ['3mf', '3MF', 'Meshes with names and colours, for 3D printing'],
     ['stl', 'STL', 'One plain mesh, for 3D printing'],
 ];
@@ -106,7 +114,7 @@ export function exporter({ design, bodies, step, stage, escapes, signal }) {
                 if (!parts.has(component)) parts.set(component, { name: design.components[component]?.name || whole, bodies: [] });
                 parts.get(component).bodies.push(body);
             }
-            const { blob, extension, flat } = await design.export([...parts.values()], format, {
+            const { blob, extension, flat, refused = [] } = await design.export([...parts.values()], format, {
                 name: title,
                 signal: mine.signal,
                 onProgress: ({ done }) => { if (running === mine) words.textContent = `Making the ${label} file… ${Math.min(done + 1, total)} of ${total}`; },
@@ -115,8 +123,12 @@ export function exporter({ design, bodies, step, stage, escapes, signal }) {
             running = null;
             saveFile(blob, `${title}${at === null ? '' : ` (step ${at})`}.${extension}`);
             const saved = `Saved ${bodyCount(total)} as ${label}.`;
-            if (flat.length) say(`${saved} ${flat.length === total ? (total === 1 ? 'It has' : 'They have') : `${flat.length} of them ${flat.length === 1 ? 'has' : 'have'}`} flat faces only, as this file gives just a mesh of ${flat.length === 1 && total === 1 ? 'it' : 'them'}.`, 15);
-            else say(saved, 5);
+            const some = (list, why) => (list.length ? [`${list.length === total ? (total === 1 ? 'It has' : 'They have') : `${list.length} of them ${list.length === 1 ? 'has' : 'have'}`} flat faces only, as ${why(list.length === 1 ? 'it' : 'them')}.`] : []);
+            const notes = [
+                ...some(flat.filter((body) => !refused.includes(body)), (those) => `this file gives just a mesh of ${those}`),
+                ...some(refused, (those) => `${label} can't hold the exact shape of ${those}`),
+            ];
+            say([saved, ...notes].join(' '), notes.length ? 15 : 5);
         } catch (error) {
             if (running !== mine) return;
             running = null;

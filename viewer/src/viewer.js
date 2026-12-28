@@ -213,9 +213,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             ? scene(design, components, design.unit, summarize)
             : null;
         if (!viewer) {
-            status(design.components
+            status(design.note || (design.components
                 ? 'Nothing to draw: no bodies or sketches.'
-                : 'Nothing to draw: no display data saved.');
+                : 'Nothing to draw: no display data saved.'));
             // The program's own picture of it, when the file has one.
             if (pictureUrl) {
                 const image = el('img', 'cad-picture is-stage');
@@ -1871,6 +1871,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const set = (open) => {
                 menu.hidden = !open;
                 opener.setAttribute('aria-expanded', String(open));
+                // One that is longer than what is under its button scrolls.
+                if (open) menu.style.maxHeight = `${Math.max(120, Math.floor(stage.getBoundingClientRect().bottom - menu.getBoundingClientRect().top - 8))}px`;
             };
             opener.addEventListener('click', (event) => {
                 event.stopPropagation();

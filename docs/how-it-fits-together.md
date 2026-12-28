@@ -36,6 +36,8 @@ A page can serve `viewer/src` as it is with an import map, which is what atlanti
 
 unc doesn't read these. The top-level `boards/` does, with code from Hack Club's [fart](https://github.com/hackclub/fart) and what that borrowed: KiCanvas for KiCad's files and tracespace for Gerber's. Vite builds it into one file, `viewer/src/boards/reader.js`. That file is not committed: `npm run boards` makes it, and `dev`, `build`, `test` and `npm pack` do so first. `boards/NOTICES.md` says what is whose, and the licences travel beside the built file.
 
+[board-formats.md](board-formats.md) says how the files are laid out, and what isn't read of them.
+
 Every kind of file becomes the shapes that `boards/model.ts` describes, in millimetres with y down. In `viewer/src/boards/`:
 
 - `files.js`: which files are boards, and which go together: a KiCad project's sheets, or one board's Gerbers out of several
@@ -66,7 +68,7 @@ An `ibom.html` is a page with scripts from whoever made it. It is never run: its
 
 Whatever is opened becomes one of unc's collections, even a single file, so there is one way through.
 
-OpenCascade (7.6 MB, for FreeCAD, STEP, IGES and BREP) is copied into the built site, and is only downloaded when a file needs it.
+OpenCascade (7.6 MB, for FreeCAD, STEP, IGES and BREP) is copied into the built site, and is only downloaded when a file needs it. So is cadmpeg, which comes with unc and reads other CAD programs' files and writes all exports but 3MF and STL: it is in a part for each format, of 2 to 13 MB.
 
 ## The server
 
