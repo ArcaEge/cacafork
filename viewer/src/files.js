@@ -4,7 +4,7 @@ import { filesSidebar } from './files-sidebar.js';
 import { iconSet } from './icons.js';
 import { kritaPicture } from './krita.js';
 import { player } from './media.js';
-import { kindOf } from './programs.js';
+import { betaTag, kindOf } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { looksLikeText, textOf } from './sniff.js';
 import { mount } from './viewer.js';
@@ -46,7 +46,8 @@ export function sizeText(bytes) {
 
 // Previews one entry in `host`: a design in the viewer, a text file as text, a
 // picture as a picture, and sound and video in a player, under a line with its name and a download
-// button. `options` go to the viewer, but for `renderText(entry, text, entries)`, which
+// button. `options.onSummary` is told that line's text and, as { beta }, whether
+// this kind of file is only newly read. `options` go to the viewer, but for `renderText(entry, text, entries)`, which
 // gives an element to show a text file in, { element, summary } to say more of it
 // than how many lines it has, or null to show it as it is. A file of no kind
 // known here is shown if it turns out to be text. Returns { destroy() }, or null
@@ -60,7 +61,8 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
     const box = el('div', 'cad-file');
     const head = el('div', 'cad-file-head');
     const note = el('span', 'cad-file-summary');
-    const say = (text) => { showText(note, text); options.onSummary?.(text); };
+    let beta = false;
+    const say = (text) => { showText(note, text); options.onSummary?.(text, { beta }); };
     head.append(el('span', 'cad-file-name', entry.path), note, saveButton(entry, icons));
     box.append(head);
     host.replaceChildren(box);
@@ -82,6 +84,12 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
     const showDesign = () => {
         const stage = el('div', 'cad-file-stage');
         box.append(stage);
+        beta = Boolean(kind.beta);
+        if (beta) {
+            note.before(betaTag('cad-files-tag is-beta'));
+            // Said now, as a file that doesn't open has no summary.
+            options.onSummary?.('', { beta });
+        }
         viewer = mount(stage, { app: kind.app, open: (asked) => entry.open(asked), ...options, onSummary: say });
     };
     if (kind.app && !kind.orText) {
@@ -489,6 +497,7 @@ export function mountFiles(host, collection, options = {}) {
                 row.type = 'button';
                 row.title = can.unknown ? `Open ${entry.name} as text` : `Preview ${entry.name}`;
                 if (!can.unknown) row.append(el('span', 'cad-files-tag', can.label || entry.format.label));
+                if (can.beta) row.append(betaTag('cad-files-tag is-beta'));
                 row.addEventListener('click', () => show(entry));
                 rows.set(entry, row);
             } else if (entry.encrypted) {

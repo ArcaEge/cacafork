@@ -959,6 +959,8 @@ html.cad-locked { overflow: hidden; }
     border: 1px solid var(--cad-pick-line);
     border-radius: 8px;
 }
+/* Beside the name of a kind of file that is only newly read. */
+.cad-root .cad-files-tag.is-beta { flex: none; padding: 0 calc(5 * var(--px)); color: var(--cad-ink-2); border-color: var(--cad-line); border-style: dashed; }
 .cad-root .cad-files-tag.is-muted { color: var(--cad-ink-3); border-color: var(--cad-line); }
 .cad-root .cad-files-size { margin-left: auto; padding-left: calc(12 * var(--px)); font-size: calc(11 * var(--px)); color: var(--cad-ink-3); }
 

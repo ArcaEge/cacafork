@@ -717,6 +717,28 @@ describe('the look', () => {
         }), 1, 'the toolbar wraps');
         await page.context().close();
     });
+    test('a kind of file that is only newly read says so', async () => {
+        const page = await visit();
+        assert.deepEqual(await page.locator('.kind-new').allTextContents(), ['Inventor beta', 'Solid Edge beta', 'NX beta', 'CATIA beta', 'Rhino beta', 'Alibre beta', 'Parasolid beta', 'ACIS beta', 'USD beta']);
+        assert.equal(await page.locator('#beta').isVisible(), false);
+        // Even one that doesn't open, and not those that were read before.
+        const broken = file('arm.x_t', Buffer.from('nothing of the kind'));
+        await page.setInputFiles('#files', broken);
+        await page.locator('#beta').waitFor();
+        await page.click('#another');
+        await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
+        await drawn(page);
+        assert.equal(await page.locator('#beta').isVisible(), false);
+        await page.click('#another');
+        await page.setInputFiles('#files', file('parts.zip', zipOf({ 'arm.x_t': new TextEncoder().encode('nothing of the kind'), 'box.stl': stlBox([10, 20, 30]) })));
+        const row = (name) => page.locator('.cad-files-file', { hasText: name });
+        await row('arm.x_t').waitFor();
+        assert.equal(await row('arm.x_t').locator('.is-beta').textContent(), 'beta');
+        assert.equal(await row('box.stl').locator('.is-beta').count(), 0);
+        await row('arm.x_t').click();
+        await page.locator('.cad-file-head .is-beta').waitFor();
+        await page.context().close();
+    });
     test('the view cube keeps clear of the toolbar, however many rows that takes', async () => {
         const page = await visit();
         await page.setInputFiles('#files', file('box.step', stepBox([10, 20, 30])));
