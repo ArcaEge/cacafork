@@ -1,4 +1,5 @@
 import { BOARD_KINDS } from './boards/files.js';
+import { el } from './dom.js';
 
 // What the viewer says about each kind of file, by the program it comes from:
 //
@@ -97,7 +98,10 @@ const noFilm = (name) => ({ label: 'Video', cannot: `Browsers can't play ${name}
 // `media` (a sound's or a video's type) or `picture` (a photo's type, or for the
 // picture inside a file, 'saved' for a SolidWorks drawing's and 'krita').
 // `cannot` says why there is no preview, and `orText` that such a file is as
-// often text (assembly code is .asm too). A design's label is unc's.
+// often text (assembly code is .asm too). `beta` is for those that are newly
+// read and may be drawn wrong or not at all, which the viewer says beside the
+// name. A design's label is unc's.
+const beta = (app, more = {}) => ({ app, beta: true, ...more });
 export const KINDS = {
     '.f3d': { app: FUSION },
     '.f3z': { app: FUSION },
@@ -111,54 +115,54 @@ export const KINDS = {
     '.iges': { app: EXCHANGE },
     '.brep': { app: EXCHANGE },
     '.brp': { app: EXCHANGE },
-    '.x_t': { app: PARASOLID },
-    '.x_b': { app: PARASOLID },
-    '.xmt_txt': { app: PARASOLID },
-    '.xmt_bin': { app: PARASOLID },
-    '.ipt': { app: INVENTOR },
-    '.iam': { app: INVENTOR },
-    '.catpart': { app: program('CATIA') },
-    '.prt': { app: program('NX or Creo'), orText: true },
-    '.par': { app: SOLID_EDGE, orText: true },
-    '.psm': { app: SOLID_EDGE, orText: true },
-    '.asm': { app: program('Solid Edge or Creo'), orText: true },
-    '.dft': { app: SOLID_EDGE, orText: true },
-    '.3dm': { app: program('Rhino') },
-    '.ics': { app: program('IronCAD'), orText: true },
-    '.ad_prt': { app: ALIBRE },
-    '.ad_asm': { app: ALIBRE },
-    '.shapr': { app: program('Shapr3D') },
-    '.sc': { app: SOLIDCRAFT, orText: true },
-    '.solidcraft': { app: SOLIDCRAFT },
-    '.onshape-bundle': { app: program('Onshape') },
-    '.sat': { app: ACIS },
-    '.sab': { app: ACIS },
-    '.smt': { app: ACIS },
-    '.smb': { app: ACIS },
-    '.stpz': { app: STEP },
-    '.stpa': { app: STEP },
-    '.pvz': { app: program('Creo View') },
-    '.eprt': { app: EDRAWINGS },
-    '.easm': { app: EDRAWINGS },
-    '.edrw': { app: EDRAWINGS },
-    '.jt': { app: guessed('JT') },
-    '.usd': { app: USD },
-    '.usda': { app: USD },
-    '.usdc': { app: USD },
-    '.usdz': { app: USD },
+    '.x_t': beta(PARASOLID),
+    '.x_b': beta(PARASOLID),
+    '.xmt_txt': beta(PARASOLID),
+    '.xmt_bin': beta(PARASOLID),
+    '.ipt': beta(INVENTOR),
+    '.iam': beta(INVENTOR),
+    '.catpart': beta(program('CATIA')),
+    '.prt': beta(program('NX or Creo'), { orText: true }),
+    '.par': beta(SOLID_EDGE, { orText: true }),
+    '.psm': beta(SOLID_EDGE, { orText: true }),
+    '.asm': beta(program('Solid Edge or Creo'), { orText: true }),
+    '.dft': beta(SOLID_EDGE, { orText: true }),
+    '.3dm': beta(program('Rhino')),
+    '.ics': beta(program('IronCAD'), { orText: true }),
+    '.ad_prt': beta(ALIBRE),
+    '.ad_asm': beta(ALIBRE),
+    '.shapr': beta(program('Shapr3D')),
+    '.sc': beta(SOLIDCRAFT, { orText: true }),
+    '.solidcraft': beta(SOLIDCRAFT),
+    '.onshape-bundle': beta(program('Onshape')),
+    '.sat': beta(ACIS),
+    '.sab': beta(ACIS),
+    '.smt': beta(ACIS),
+    '.smb': beta(ACIS),
+    '.stpz': beta(STEP),
+    '.stpa': beta(STEP),
+    '.pvz': beta(program('Creo View')),
+    '.eprt': beta(EDRAWINGS),
+    '.easm': beta(EDRAWINGS),
+    '.edrw': beta(EDRAWINGS),
+    '.jt': beta(guessed('JT')),
+    '.usd': beta(USD),
+    '.usda': beta(USD),
+    '.usdc': beta(USD),
+    '.usdz': beta(USD),
     // unc can tell these and show the picture saved in them, but not yet read
     // the shapes in them.
-    '.dwg': { app: program('AutoCAD') },
-    '.skp': { app: SKETCHUP },
-    '.skb': { app: SKETCHUP },
-    '.rvt': { app: REVIT },
-    '.rfa': { app: REVIT },
-    '.vwx': { app: program('Vectorworks') },
-    '.z3': { app: ZW3D },
-    '.z3prt': { app: ZW3D },
-    '.z3asm': { app: ZW3D },
-    '.3dxml': { app: program('3DXML') },
-    '.prc': { app: program('PRC') },
+    '.dwg': beta(program('AutoCAD')),
+    '.skp': beta(SKETCHUP),
+    '.skb': beta(SKETCHUP),
+    '.rvt': beta(REVIT),
+    '.rfa': beta(REVIT),
+    '.vwx': beta(program('Vectorworks')),
+    '.z3': beta(ZW3D),
+    '.z3prt': beta(ZW3D),
+    '.z3asm': beta(ZW3D),
+    '.3dxml': beta(program('3DXML')),
+    '.prc': beta(program('PRC')),
     '.stl': { app: plain('a slicer or CAD program') },
     '.3mf': { app: plain('a slicer or CAD program', { componentWord: 'plates' }) },
     '.obj': { app: plain('a CAD program') },
@@ -249,3 +253,10 @@ const ending = (name) => (String(name).replace(/(\.(?:prt|asm))\.\d+$/i, '$1').m
 
 /** How a file of this name is previewed, or null when it can't be. */
 export const kindOf = (name) => KINDS[ending(name)] || null;
+
+/** The label for a kind of file that is only newly read. */
+export function betaTag(className) {
+    const tag = el('span', className, 'beta');
+    tag.title = 'New here, so it may be drawn wrong or not open';
+    return tag;
+}

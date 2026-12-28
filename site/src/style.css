@@ -43,6 +43,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .bar-mark { width: 27px; height: 27px; }
 .bar-mark-cut { stroke: var(--red); }
 .bar-file { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+/* Beside a kind of file that is only newly read. */
+.beta { flex: none; padding: 0 5px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-2); font-size: 0.75em; line-height: 1.35; vertical-align: 0.08em; }
 .bar-summary { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .bar-button { margin-left: auto; }
 .bar-theme { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
@@ -154,6 +156,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .block-kinds div { display: grid; grid-template-columns: 74px 1fr; }
 .block-kinds dt { color: var(--ink-2); }
 .block-kinds dd { margin: 0; }
+.kind-new { white-space: nowrap; }
 
 .block-title { display: flex; flex-wrap: wrap; gap: 2px 10px; }
 .block-title a:last-child { margin-left: auto; }

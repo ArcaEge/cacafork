@@ -47,12 +47,13 @@ function showStart() {
     shown = null;
     view.hidden = true;
     start.hidden = false;
-    for (const id of ['file', 'summary', 'another']) at(id).hidden = true;
+    for (const id of ['file', 'beta', 'summary', 'another']) at(id).hidden = true;
     document.title = 'caca';
     say('');
 }
 
-function bar(name, summary) {
+function bar(name, summary, { beta = false } = {}) {
+    at('beta').hidden = !beta;
     at('file').textContent = name;
     at('file').title = name;
     at('summary').textContent = summary;
@@ -134,7 +135,7 @@ async function show(files, signal, repo = null) {
     view.classList.toggle('is-one', Boolean(one));
     if (one) {
         bar(one.name, '');
-        shown = previewEntry(view, one, { ...options, onSummary: (text) => bar(one.name, text) });
+        shown = previewEntry(view, one, { ...options, onSummary: (text, about) => bar(one.name, text, about) });
         return;
     }
     // Everything dropped together shares a folder or an archive's name.
