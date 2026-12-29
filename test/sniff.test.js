@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
-import { looksLikeText, textOf } from '../viewer/src/sniff.js';
+import { looksLikeText, saysDesign, textOf } from '../viewer/src/sniff.js';
 import { glbBox, stlBox, zipOf } from './files.js';
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -25,4 +25,10 @@ test('other data does not', () => {
     for (const one of [stlBox([10, 20, 30]), glbBox([1, 2, 3]), zipOf({ a: bytes('a') }), noise, Uint8Array.from({ length: 400 }, (_, k) => 128 + (k % 128)), bytes('text, then\0nothing')]) {
         assert.equal(looksLikeText(Uint8Array.from(one)), false);
     }
+});
+test('a Creo design is one even when it is written as text', () => {
+    const part = bytes('#UGC:2 PART 1105 200 1 1 15 2500 2000 abc \\\n#- VERS 0 0\n');
+    assert.equal(looksLikeText(part), true);
+    assert.equal(saysDesign(part), true);
+    assert.equal(saysDesign(bytes('; a program for a chip\nmov ax, 1\n')), false);
 });

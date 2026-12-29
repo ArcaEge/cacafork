@@ -31,8 +31,8 @@ SOFTWARE.
 
 const set = (words) => new Set(words.split(' '));
 const SOLID = set('step stp stpz stpa iges igs brep brp x_t x_b xmt_txt xmt_bin sat sab smt smb jt pvz');
-const ASSEMBLY = set('fcstd f3d f3z sldasm iam ad_asm easm catpart prt par psm 3dm ics shapr solidcraft onshape-bundle');
-const PART_OF = { sldprt: 'sldasm', ipt: 'iam', ad_prt: 'ad_asm', eprt: 'easm' };
+const ASSEMBLY = set('fcstd f3d f3z sldasm iam ad_asm easm catproduct prt par psm 3dm ics shapr solidcraft onshape-bundle');
+const PART_OF = { sldprt: 'sldasm', ipt: 'iam', ad_prt: 'ad_asm', eprt: 'easm', catpart: 'catproduct' };
 // (And designs whose shapes can't be read yet.)
 const MESH = set('stl obj ply 3mf gltf glb usd usda usdc usdz dae fbx amf wrl 3ds blend skp skb rvt rfa vwx z3 z3prt z3asm 3dxml prc');
 // Shapes too, but a project with any of the above is about those.
