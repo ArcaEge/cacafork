@@ -677,6 +677,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             // keeps it, rather than measuring it against itself.
             if (pick && picks.length === 1 && pick.key === picks[0].key) return;
             if (pick) {
+                viewLast = true;
                 setPicks(picks.length === 1 ? [picks[0], pick] : [pick]);
             } else {
                 setPicks([]);
@@ -704,6 +705,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const marks = new THREE.Group();
         model.add(marks);
         let picks = [];
+        // Whether the view was clicked after the browser was, for V.
+        let viewLast = false;
         const isFlat = (pick) => Boolean(pick?.triangles && pick.normal && (!pick.surface || pick.surface.kind === 'plane'));
 
         const toModel = (object) => new THREE.Matrix4().copy(model.matrixWorld).invert().multiply(object.matrixWorld);
@@ -785,11 +788,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 ]);
             }
             const key = `${hit.object.uuid} curve ${curve}`;
-            let pick = { ...describeCurve(segments), segments, label, key };
+            let pick = { ...describeCurve(segments), segments, label, key, object: hit.object };
             for (const point of [segments[0][0], segments[segments.length - 1][1]]) {
                 const [x, y] = toScreen(point, rect);
                 if (Math.hypot(x - event.clientX, y - event.clientY) < 9) {
-                    pick = { type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}` };
+                    pick = { type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object: hit.object };
                     break;
                 }
             }
@@ -831,7 +834,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 for (const key of ['axis', 'normal']) if (exact[key]) surface[key] = new THREE.Vector3(...exact[key]).applyMatrix3(turn).normalize();
             }
             const type = surface ? surface.kind[0].toUpperCase() + surface.kind.slice(1) : normal ? 'Plane' : 'Face';
-            return { type, area, normal, centre, triangles, segments, surface, label: hit.object.userData.label, key: `${hit.object.uuid} face ${face}` };
+            return { type, area, normal, centre, triangles, segments, surface, label: hit.object.userData.label, key: `${hit.object.uuid} face ${face}`, object: hit.object };
         }
 
         function mark(pick) {
@@ -1348,6 +1351,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         });
         if (design.loadSketches) lateSketches = sketchesLater(componentGroups[0] || model, root.children);
         host.querySelector('[data-cad-tree]').replaceChildren(tree);
+        tree.addEventListener('pointerdown', () => { viewLast = false; }, { signal: stop.signal });
         chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
@@ -2609,7 +2613,15 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             else if (key === 'o') setOverhang(!overhang.on);
             else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);
             else if (key === 'e') setExplode(!explode.on);
-            else if (key === 'v') { if (!chosen.toggle()) return; }
+            else if (key === 'v') {
+                // When the view was clicked after the browser, what was
+                // clicked there stands for the body it is on. Its marks go, as
+                // they would float in the air, and the body stays chosen so V
+                // shows it again.
+                const clicked = viewLast ? [...new Set(picks.map(({ object }) => rowOf(object.parent)).filter(Boolean))] : [];
+                if (!chosen.toggle(clicked.length ? clicked : undefined)) return;
+                if (clicked.length) setPicks([]);
+            }
             else return;
             // Taken before any keys of the page around the viewer, as F is.
             event.preventDefault();

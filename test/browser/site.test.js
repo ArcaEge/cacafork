@@ -1525,6 +1525,17 @@ describe('the viewer', () => {
         await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
         await page.locator('[data-cad-measure-panel]').waitFor();
         await picture(page, 'measuring');
+        // V hides the body clicked in the view, which stays chosen, and shows
+        // it again.
+        await page.keyboard.press('v');
+        const clicked = page.locator('.cad-row.is-selected .cad-bulb');
+        assert.equal(await clicked.getAttribute('aria-pressed'), 'false');
+        assert.equal(await page.locator('[data-cad-measure-panel]').isVisible(), false);
+        await page.keyboard.press('v');
+        assert.equal(await clicked.getAttribute('aria-pressed'), 'true');
+        await page.keyboard.press('Escape');
+        await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height / 2);
+        await page.locator('[data-cad-measure-panel]').waitFor();
         await page.locator('.cad-info').first().click();
         const properties = page.locator('[data-cad-dialog]');
         await properties.waitFor();

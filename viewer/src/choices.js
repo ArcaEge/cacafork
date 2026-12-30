@@ -68,8 +68,7 @@ export function choices({ tree, pane, rows, showing, selected, select, changed, 
 
     const current = () => (chosen.size ? [...chosen] : [rows.get(selected())].filter(Boolean));
 
-    function showAll(on) {
-        const all = current();
+    function showAll(on, all = current()) {
         if (!all.length) return;
         // One that is hidden is no longer selected, so it is kept here for
         // showing it again.
@@ -127,11 +126,10 @@ export function choices({ tree, pane, rows, showing, selected, select, changed, 
         objects: () => current().map(objectOf),
         // Something else was selected.
         clear: () => { if (chosen.size) mark([]); },
-        // Hides what is selected, or shows it if none of it is shown. Whether
-        // there was anything.
-        toggle() {
-            const all = current();
-            if (all.length) showAll(!all.some((row) => showing.get(row).on));
+        // Hides what is selected, or shows it if none of it is shown; or
+        // those rows instead. Whether there was anything.
+        toggle(all = current()) {
+            if (all.length) showAll(!all.some((row) => showing.get(row).on), all);
             return all.length > 0;
         },
     };

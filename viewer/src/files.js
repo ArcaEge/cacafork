@@ -6,7 +6,7 @@ import { kritaPicture } from './krita.js';
 import { player } from './media.js';
 import { betaTag, kindOf } from './programs.js';
 import { progressLine } from './progress-line.js';
-import { looksLikeText, textOf } from './sniff.js';
+import { looksLikeText, saysDesign, textOf } from './sniff.js';
 import { mount } from './viewer.js';
 
 // Files that come together, such as an archive's: a list of them by folder,
@@ -127,7 +127,7 @@ export function previewEntry(host, entry, options = {}, entries = [entry]) {
         entry.bytes().then(async (bytes) => {
             if (gone) return;
             if (kind.board && isBoardFile(kind, bytes)) { await showBoard(bytes); return; }
-            if (kind.app && !looksLikeText(bytes.subarray(0, TEXT_LIMIT), bytes.length > TEXT_LIMIT)) { showDesign(); return; }
+            if (kind.app && (saysDesign(bytes) || !looksLikeText(bytes.subarray(0, TEXT_LIMIT), bytes.length > TEXT_LIMIT))) { showDesign(); return; }
             box.append(body);
             // A long table would take a while to show as text first.
             if (kind.table && options.renderText && bytes.length <= TABLE_LIMIT) {

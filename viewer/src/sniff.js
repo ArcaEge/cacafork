@@ -26,3 +26,7 @@ export function looksLikeText(bytes, part = false) {
     for (const byte of bytes) if (byte > 0x7f) high++;
     return high < bytes.length * 0.3;
 }
+
+// Whether some bytes are a design although they look like text, as many of Creo's
+// do: all of those start the same way.
+export const saysDesign = (bytes) => String.fromCharCode(...bytes.subarray(0, 5)) === '#UGC:';

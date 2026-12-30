@@ -75,6 +75,7 @@ const PARASOLID = guessed('Parasolid');
 // The files of other CAD programs, which unc reads for their finished shapes.
 const program = (name) => plain(name, { up: `Which axis points up (a guess, where the ${name} file doesn't say)` });
 const INVENTOR = program('Inventor');
+const CATIA = program('CATIA');
 const SOLID_EDGE = program('Solid Edge');
 const ALIBRE = program('Alibre Design');
 const SOLIDCRAFT = program('SolidCraft');
@@ -121,13 +122,16 @@ export const KINDS = {
     '.xmt_bin': beta(PARASOLID),
     '.ipt': beta(INVENTOR),
     '.iam': beta(INVENTOR),
-    '.catpart': beta(program('CATIA')),
+    '.catpart': beta(CATIA),
+    '.catproduct': beta(CATIA),
     '.prt': beta(program('NX or Creo'), { orText: true }),
     '.par': beta(SOLID_EDGE, { orText: true }),
     '.psm': beta(SOLID_EDGE, { orText: true }),
     '.asm': beta(program('Solid Edge or Creo'), { orText: true }),
     '.dft': beta(SOLID_EDGE, { orText: true }),
     '.3dm': beta(program('Rhino')),
+    '.skp': beta(SKETCHUP),
+    '.skb': beta(SKETCHUP),
     '.ics': beta(program('IronCAD'), { orText: true }),
     '.ad_prt': beta(ALIBRE),
     '.ad_asm': beta(ALIBRE),
@@ -150,18 +154,16 @@ export const KINDS = {
     '.usda': beta(USD),
     '.usdc': beta(USD),
     '.usdz': beta(USD),
+    '.3dxml': beta(program('3DXML')),
     // unc can tell these and show the picture saved in them, but not yet read
     // the shapes in them.
     '.dwg': beta(program('AutoCAD')),
-    '.skp': beta(SKETCHUP),
-    '.skb': beta(SKETCHUP),
     '.rvt': beta(REVIT),
     '.rfa': beta(REVIT),
     '.vwx': beta(program('Vectorworks')),
     '.z3': beta(ZW3D),
     '.z3prt': beta(ZW3D),
     '.z3asm': beta(ZW3D),
-    '.3dxml': beta(program('3DXML')),
     '.prc': beta(program('PRC')),
     '.stl': { app: plain('a slicer or CAD program') },
     '.3mf': { app: plain('a slicer or CAD program', { componentWord: 'plates' }) },
