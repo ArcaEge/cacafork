@@ -21,7 +21,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `krita.js`: the picture Krita saves inside a `.kra`. Its layers aren't read
 - `programs.js`: what the viewer says about each kind of file, and which kinds there are
 - `markup.js`, `icons.js`, `theme.js`, `light.js`, `shade.js`, `section.js`: its parts, icons, 3D colours, lighting, the darkening of corners and the face a section leaves
-- `early.js`: the parts of a big STEP file that are ready, drawn while the rest is read
+- `early.js`: the parts of a big STEP file that are ready, or a big CATIA part's own rough mesh, drawn while the rest is read
 - `boards/`: circuit boards, see below. Loaded when one is opened
 - `up.js`: the turn that stands a design up, whichever axis is up in it, and what the up button goes through
 - `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up

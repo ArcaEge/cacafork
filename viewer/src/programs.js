@@ -130,6 +130,8 @@ export const KINDS = {
     '.asm': beta(program('Solid Edge or Creo'), { orText: true }),
     '.dft': beta(SOLID_EDGE, { orText: true }),
     '.3dm': beta(program('Rhino')),
+    '.skp': beta(SKETCHUP),
+    '.skb': beta(SKETCHUP),
     '.ics': beta(program('IronCAD'), { orText: true }),
     '.ad_prt': beta(ALIBRE),
     '.ad_asm': beta(ALIBRE),
@@ -156,8 +158,6 @@ export const KINDS = {
     // unc can tell these and show the picture saved in them, but not yet read
     // the shapes in them.
     '.dwg': beta(program('AutoCAD')),
-    '.skp': beta(SKETCHUP),
-    '.skb': beta(SKETCHUP),
     '.rvt': beta(REVIT),
     '.rfa': beta(REVIT),
     '.vwx': beta(program('Vectorworks')),

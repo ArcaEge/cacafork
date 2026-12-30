@@ -75,7 +75,7 @@ The viewer says what is happening, with a bar under it if that takes more than a
 - Without it the bar goes by `received` or `done` out of `total`, and starts again with each step.
 - With none of these it moves without saying how far it is.
 
-The bodies your `open` passes to `onBodies` (unc does so for a big STEP file) are drawn as they come, over the bar. They can be turned but no more until the whole design is there, which is then seen from the same side.
+The bodies your `open` passes to `onBodies` (unc does so for a big STEP file or CATIA part) are drawn as they come, over the bar. They can be turned but no more until the whole design is there, which is then seen from the same side.
 
 `progressText(event)` gives the words by themselves. To show the same line and bar elsewhere on your page, as caca's start page does for a download:
 
