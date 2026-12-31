@@ -7,10 +7,11 @@ import { button, el } from './dom.js';
 //
 // `rows` has each object's row and `showing` what a row shows and hides: its
 // { get on, get there, show(on) }, `there` being whether it can be seen.
-// `changed()` is told once when several have changed.
+// `changed()` is told once when several have changed. `taken(objects)` is given
+// what was chosen first, and whether it takes that for something else.
 // `formats`, where there are any, are the [id, name, title] of the kinds of file
 // they can be saved as, by `save(id)`.
-export function choices({ tree, pane, rows, showing, selected, select, changed, formats = [], save, escapes, signal }) {
+export function choices({ tree, pane, rows, showing, selected, select, changed, taken = () => false, formats = [], save, escapes, signal }) {
     const chosen = new Set();
     // The row that a range starts at.
     let from = null;
@@ -61,6 +62,7 @@ export function choices({ tree, pane, rows, showing, selected, select, changed, 
     // Several, or one that can't be seen, are chosen here; one that is shown is
     // selected as a click on it would.
     function choose(next) {
+        if (taken(next.map(objectOf))) return;
         const only = next.length === 1 && showing.get(next[0]).there ? objectOf(next[0]) : null;
         select(only);
         mark(only ? [] : next);
