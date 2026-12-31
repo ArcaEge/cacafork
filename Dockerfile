@@ -1,5 +1,7 @@
 # The site and its link proxy in one image. See docs/hosting.md.
-FROM node:22-alpine AS build
+# Built on the machine's own architecture whichever one the image is for, as the
+# site comes out the same: Node crashes and hangs when it is run emulated.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /caca
 COPY package.json package-lock.json ./
 COPY viewer/package.json viewer/
@@ -18,7 +20,8 @@ COPY site site
 ARG COMMIT
 RUN --mount=type=secret,id=github_token GITHUB_TOKEN="$(cat /run/secrets/github_token 2>/dev/null)" npm run build
 
-# The server uses nothing but Node itself, so nothing is installed here.
+# The server uses nothing but Node itself, so nothing is installed here. Nothing is
+# run either (no RUN), so other architectures need no emulator.
 FROM node:22-alpine
 WORKDIR /caca
 ENV NODE_ENV=production PORT=8080
