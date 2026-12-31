@@ -1048,6 +1048,101 @@ describe('the look', () => {
         assert.equal(seen[3][1], seen[0][1]);
         await page.close();
     });
+    test('the gaps between two parts show on every side, in colour', async (t) => {
+        const page = await viewerPage();
+        // A block 0.2 mm above a plate that is under it, 0.05 mm from a wall on
+        // its right and touching one on its left.
+        const able = await page.evaluate(async (parts) => {
+            const { createUnc, measure } = await import('@arcaege/unc');
+            const { mount } = await import('/viewer/src/index.js');
+            const designs = await Promise.all(parts.map(({ stl }) => createUnc().open(new File([new Uint8Array(stl)], 'box.stl'))));
+            const bodies = designs.map((design, k) => {
+                const body = design.components[0].bodies[0];
+                for (const points of [body.triangles, body.edges]) for (let i = 0; i < points.length; i++) points[i] += parts[k].at[i % 3];
+                return Object.assign(body, { name: parts[k].name });
+            });
+            designs[0].components[0].bodies = bodies;
+            document.getElementById('now').style.cssText = 'width:1200px';
+            document.head.append(Object.assign(document.createElement('style'), { textContent: '.cad-root .cad-stage { height: 600px }' }));
+            mount(document.getElementById('now'), { open: async () => designs[0] });
+            return Boolean(measure.clearance);
+        }, [
+            { name: 'Block', stl: [...stlBox([20, 20, 20])], at: [0, 0, 0.02] },
+            { name: 'Plate', stl: [...stlBox([60, 40, 5])], at: [-2, -1, -0.5] },
+            { name: 'Wall', stl: [...stlBox([5, 20, 20])], at: [2.005, 0, 0] },
+            { name: 'Stop', stl: [...stlBox([5, 20, 20])], at: [-0.5, 0, 0] },
+        ]);
+        // An older unc doesn't measure them, and then it isn't offered.
+        if (!able) { await page.close(); t.skip('this unc has no measure.clearance'); return; }
+        const panel = page.locator('#now [data-cad-gaps-panel]');
+        const rows = async () => Object.fromEntries(await panel.locator('.cad-param:not(.cad-gap-part)').evaluateAll((all) => all.map((one) => [one.querySelector('dt').textContent, one.querySelector('dd').textContent])));
+        const pick = (name) => page.locator('#now .cad-row', { has: page.locator('.cad-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.cad-name').click();
+        // How many pixels have about that colour, lit or not.
+        const coloured = async ([r, g, b]) => page.evaluate(async ({ shot, wanted }) => {
+            const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
+            const canvas = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+            canvas.drawImage(picture, 0, 0);
+            const { data } = canvas.getImageData(320, 60, 560, 480);
+            const size = Math.hypot(...wanted);
+            let count = 0;
+            for (let i = 0; i < data.length; i += 4) {
+                const own = Math.hypot(data[i], data[i + 1], data[i + 2]);
+                if (own > 90 && (data[i] * wanted[0] + data[i + 1] * wanted[1] + data[i + 2] * wanted[2]) / own / size > 0.995) count++;
+            }
+            return count;
+        }, { shot: (await page.locator('#now .cad-stage').screenshot()).toString('base64'), wanted: [r, g, b] });
+        const [blue, amber, green] = [[63, 125, 246], [255, 179, 0], [31, 178, 135]];
+
+        await page.locator('#now .cad-stage > canvas').first().waitFor();
+        await page.mouse.move(600, 560);
+        await page.keyboard.press('g');
+        assert.match(await panel.textContent(), /Click two parts/);
+        await pick('Block');
+        assert.match(await panel.textContent(), /Now click the other part/);
+        await pick('Plate');
+        await panel.locator('.cad-swatch').first().waitFor();
+        assert.deepEqual(await rows(), { Bottom: '0.20 mm' });
+        await page.waitForFunction(() => document.querySelectorAll('#now .cad-gap').length === 1);
+        await page.waitForTimeout(600);
+        assert.ok(await coloured(green) > 500, 'the gap has no colour');
+        assert.equal(await coloured(amber), 0);
+        await page.locator('#now').screenshot({ path: `${PICTURES}/gaps.png` });
+
+        // Clicking the block, which is one of the two, starts again with it.
+        await pick('Block');
+        assert.match(await panel.textContent(), /Now click the other part/);
+        await pick('Wall');
+        await panel.locator('.cad-swatch').first().waitFor();
+        assert.deepEqual(await rows(), { Right: '0.05 mm' });
+        await page.waitForTimeout(600);
+        assert.ok(await coloured(amber) > 500);
+
+        // Where they touch there is a colour and no label.
+        await pick('Block');
+        await pick('Stop');
+        await panel.locator('.cad-swatch').first().waitFor();
+        assert.deepEqual(await rows(), { Left: '0 mm' });
+        await page.waitForTimeout(600);
+        assert.ok(await coloured(blue) > 500);
+        assert.equal(await page.locator('#now .cad-gap').count(), 0);
+
+        // Esc goes back to picking, and then ends it.
+        await page.keyboard.press('Escape');
+        assert.match(await panel.textContent(), /Click two parts/);
+        assert.equal(await coloured(blue), 0);
+        await page.keyboard.press('Escape');
+        assert.equal(await panel.isHidden(), true);
+
+        // Clicking in the view picks parts too, and nothing is measured by it.
+        await page.keyboard.press('g');
+        await page.mouse.click(600, 300);
+        assert.match(await panel.textContent(), /Part 1/);
+        assert.equal(await page.locator('#now [data-cad-measure-panel]').isHidden(), true);
+        // The exploded view would make gaps of its own.
+        await page.keyboard.press('e');
+        assert.equal(await panel.isHidden(), true);
+        await page.close();
+    });
     test('a history of 1,300 steps keeps up with the marker', async () => {
         const page = await viewerPage();
         await page.evaluate(async (stl) => {

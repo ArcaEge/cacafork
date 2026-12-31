@@ -571,6 +571,41 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-swatch.is-support { background: var(--cad-3d-support, #e5483a); }
 .cad-root .cad-swatch.is-contact { background: var(--cad-3d-contact, #3a78d8); }
 
+/* The gap check: a label at each side in the view, and what its colours say. */
+.cad-root .cad-gaps { position: absolute; z-index: 1; inset: 0; overflow: hidden; pointer-events: none; --cad-gap: var(--cad-ink-3); }
+.cad-root .cad-gaps[hidden] { display: none; }
+.cad-root .cad-gaps svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cad-root .cad-gap-lead { stroke: var(--cad-ink-2); stroke-width: 1; }
+.cad-root .cad-gap-across { stroke: var(--cad-ink); stroke-width: 2; }
+.cad-root .cad-gaps circle { fill: var(--cad-ink); stroke: var(--cad-panel-solid); stroke-width: 1; }
+.cad-root .cad-gap {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: calc(2 * var(--px)) calc(6 * var(--px));
+    border: 1px solid var(--cad-line);
+    border-left: calc(4 * var(--px)) solid var(--cad-gap);
+    border-radius: 3px;
+    background: var(--cad-panel-solid);
+    box-shadow: var(--cad-shadow);
+    color: var(--cad-ink);
+    font-size: calc(12 * var(--px));
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.cad-root .cad-gap.is-lit { z-index: 1; border-color: var(--cad-pick-line); border-left-color: var(--cad-gap); background: var(--cad-pick); }
+.cad-root .cad-gap.is-overlap { --cad-gap: var(--cad-3d-overlap, #ed3329); }
+.cad-root .cad-gap.is-tight { --cad-gap: var(--cad-3d-tight, #ffb300); }
+.cad-root .cad-gap.is-close { --cad-gap: var(--cad-3d-close, #1fb287); }
+.cad-root .cad-swatch.is-overlap { background: var(--cad-3d-overlap, #ed3329); }
+.cad-root .cad-swatch.is-touching { background: var(--cad-3d-touching, #3f7df6); }
+.cad-root .cad-swatch.is-tight { background: var(--cad-3d-tight, #ffb300); }
+.cad-root .cad-swatch.is-close { background: var(--cad-3d-close, #1fb287); }
+.cad-root .cad-swatch.is-wide { box-shadow: inset 0 0 0 1px var(--cad-ink-3); }
+.cad-root .cad-param.is-lit { background: var(--cad-pick); }
+.cad-root .cad-gap-part .cad-param-value { max-width: calc(190 * var(--px)); overflow: hidden; border: 0; background: none; text-overflow: ellipsis; white-space: nowrap; }
+.cad-root .cad-gap-key { display: flex; flex-wrap: wrap; gap: calc(2 * var(--px)) calc(12 * var(--px)); margin: calc(8 * var(--px)) 0 0; font-size: calc(11 * var(--px)); color: var(--cad-ink-2); }
+
 /* The right-hand column under the view cube. The feature dialog and the
    measurements open at its bottom, stacked so they never cover the cube or
    each other. */

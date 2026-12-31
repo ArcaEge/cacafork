@@ -33,7 +33,23 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys S, O, E, I, V and F (section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+The keys G, S, O, E, I, V and F (gaps, section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+
+### The gaps between two parts
+
+G, or Gaps between parts under Inspect, then a click on each of two parts, in the view or in the browser, shows how far apart they are on every side they face each other. With two bodies or components selected already, or something measured on two parts, it shows those straight away. The two are shown by themselves, see-through, with a label at each side and the same in a panel, seen from the first part, or from the one that is inside the other. What is close is coloured:
+
+| | |
+| --- | --- |
+| red | they overlap: the label says how deep |
+| blue | they touch (under 0.005 mm either way), with no label in the view. A curve that touches in a point or along a line has it there |
+| yellow | under 0.1 mm |
+| green | 0.1 mm to under 0.3 mm |
+| the part's own colour | 0.3 mm and more |
+
+Something round, such as a shaft in its hole, is one side, with both diameters, and with its tightest and widest where it is off its middle. Sides over 5 mm apart are left out where others are closer. A section (S) shows the same colours on what it leaves. Esc goes back to picking, and once more ends it. The exploded view is switched off for it, and moved parts are measured where they are.
+
+This is the gap as it is drawn in the file: it knows nothing of the tolerances on a drawing, or of what a printer adds. Flat and round faces are exact. Freeform curves, and everything round in a file of flat pieces such as an STL, are as exact as the triangles they are drawn with. It needs unc 0.2.4, and isn't offered without.
 
 ### Turning the view
 
