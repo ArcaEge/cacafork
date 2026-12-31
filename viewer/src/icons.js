@@ -87,6 +87,7 @@ const tools = {
     exit: line('M6 2.5V6H2.5M6 6 2.5 2.5M10 2.5V6h3.5M10 6l3.5-3.5M10 13.5V10h3.5M10 10l3.5 3.5M6 13.5V10H2.5M6 10l-3.5 3.5'),
     section: line('M2.5 3.5h11v9h-11zM2.5 12.5 8 7M5.5 12.5 8 10M2.5 9 8 3.5M8 1.5v13'),
     overhang: line('M2.5 13.5h6l5-8M8.5 13.5a3 3 0 0 1 1.7-2.6'),
+    gaps: line('M1.5 3h4v10h-4zM10.5 3h4v10h-4zM8 5.5v5M6.8 6.7 8 5.5l1.2 1.2M6.8 9.3 8 10.5l1.2-1.2'),
     explode: line('M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z'),
     list: line('M5.5 4h8M5.5 8h8M5.5 12h8', '<circle cx="2.8" cy="4" r=".9" fill="currentColor"/><circle cx="2.8" cy="8" r=".9" fill="currentColor"/><circle cx="2.8" cy="12" r=".9" fill="currentColor"/>'),
     measure: line('M2 10.5 10.5 2 14 5.5 5.5 14zM4.6 8 6 9.4M6.7 5.8 8.8 7.9M8.9 3.7l1.4 1.4'),

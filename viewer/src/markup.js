@@ -23,6 +23,7 @@ export const markup = ({ pane = 'Browser', up = 'Which axis points up', timeline
         <div class="cad-panels">
             <div class="cad-dialog" data-cad-dialog role="dialog" aria-label="Feature" hidden></div>
             ${panel('measure', 'Measure', 'cad-measure')}
+            ${panel('gaps', 'Gaps', 'cad-measure')}
             ${panel('section', 'Section analysis')}
             ${panel('overhang', 'Overhang analysis')}
             ${panel('explode', 'Exploded view')}
@@ -38,7 +39,7 @@ export const markup = ({ pane = 'Browser', up = 'Which axis points up', timeline
             ${tool('data-cad-scene data-cad-up', safe(up), 'Z up')}
             ${menu('display', 'How the model is drawn', 'Display')}
             ${menu('export', 'Save the selected, or all that is shown, as another kind of file', 'Export')}
-            ${menu('inspect', 'Section, overhang and exploded', 'Inspect')}
+            ${menu('inspect', 'Gaps, section, overhang and exploded', 'Inspect')}
             <button type="button" class="cad-tool" data-cad-full aria-pressed="false" title="Fill the window (F)">Full page</button>
         </div>
     </div>

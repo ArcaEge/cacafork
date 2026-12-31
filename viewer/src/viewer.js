@@ -7,6 +7,7 @@ import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
+import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
@@ -326,11 +327,14 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // the last two.
         const cut = { plane: null };
         let isolated = null;
-        const within = (object) => {
-            if (!isolated) return true;
-            for (let o = object; o; o = o.parent) if (o === isolated) return true;
+        const isIn = (object, holder) => {
+            for (let o = object; o; o = o.parent) if (o === holder) return true;
             return false;
         };
+        // (The gap check shows its two parts alone, as isolating them would.)
+        let gaps = null;
+        const alone = () => Boolean(isolated || gaps?.pair);
+        const within = (object) => (!isolated || isIn(object, isolated)) && (!gaps?.pair || gaps.pair.some((part) => isIn(object, part)));
         const keptPoint = (point) => !cut.plane || cut.plane.distanceToPoint(point) >= -1e-6;
         const kept = (hit) => isShown(hit.object) && within(hit.object) && keptPoint(hit.point);
 
@@ -497,6 +501,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         };
         let lit = null;
         function select(object) {
+            // One picked in the browser is for the gap check while that is on.
+            if (object && gaps?.on) { gaps.take(object); return; }
             chosen?.clear();
             lit?.classList.remove('is-selected');
             lit = null;
@@ -536,6 +542,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         }
         const changed = () => {
             if (selected && !isShown(selected)) select(null);
+            gaps?.check(isShown);
             render();
         };
         gizmo.addEventListener('change', render);
@@ -646,6 +653,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             resetButton.hidden = true;
             if (selected) placePivot();
             if (picks.length) setPicks([]);
+            gaps?.again();
             render();
         });
         escapes.push(() => {
@@ -672,6 +680,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             ), camera);
             if (event.timeStamp < ignoreClicks) return;
             if (section.picking) { pickSection(event, rect); return; }
+            if (gaps.on) {
+                gaps.take(raycaster.intersectObjects(meshes, false).find(kept)?.object.parent || null);
+                // The second half of a double click isn't for the next check.
+                if (gaps.pair) ignoreClicks = event.timeStamp + 400;
+                return;
+            }
             const pick = measureAt(event, rect);
             // Clicking what is already picked (as a double click does)
             // keeps it, rather than measuring it against itself.
@@ -686,7 +700,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         });
         // A double click picks up the body under the pointer to move it.
         renderer.domElement.addEventListener('dblclick', (event) => {
-            if (section.picking || event.timeStamp < ignoreClicks) return;
+            if (section.picking || gaps.on || event.timeStamp < ignoreClicks) return;
             const hit = raycaster.intersectObjects(meshes, false).find(kept);
             if (!hit) return;
             setPicks([]);
@@ -958,6 +972,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 });
                 body.append(along);
             }
+            if (measure.clearance && pickedParts().length === 2) {
+                const fit = button('cad-tool cad-cut-here', 'Gaps between these parts', 'Show the gaps on all sides of the two parts (G)');
+                fit.addEventListener('click', () => setGaps(true));
+                body.append(fit);
+            }
             panel.replaceChildren(head, body);
             panel.hidden = !picks.length;
             render();
@@ -967,6 +986,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             setPicks([]);
             return true;
         });
+
+        // The bodies that what is measured is on.
+        const pickedParts = () => [...new Set(picks.map(({ object }) => object.parent))].filter((object) => meshes.includes(object.children[0]));
 
         // ---- the parts list ----
         // The root component holds Document Settings and Named Views, then
@@ -1392,7 +1414,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             // away in a hidden sketch doesn't shrink the model to a dot.
             const box = new THREE.Box3();
             model.traverse((object) => {
-                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && isShown(object) && within(object)) box.expandByObject(object);
+                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
             });
             if (box.isEmpty()) box.setFromObject(model);
             placeGrid(box);
@@ -1415,6 +1437,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(upButton, upLabel(up));
             // Framed while pulled apart: the exploded view keeps it framed.
             if (explode.on) explode.view = viewKey();
+            gaps?.redraw();
             render();
         }
         // All of what is shown, from where it is looked at now.
@@ -1648,6 +1671,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             theme.repaint(three);
             theme.repaint(cubeScene);
             paintCube();
+            gaps.repaint();
             const grids = grid.material.uniforms;
             const { ground } = standing(up);
             grids.xColor.value.set(colours[ground[0]]);
@@ -1801,7 +1825,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const patched = new WeakSet();
         const edgesOf = (mesh) => mesh.parent ? mesh.parent.children.filter((c) => c.isLineSegments) : [];
         let style = 'edges';
-        shaded = () => style !== 'xray' && style !== 'wireframe';
+        shaded = () => style !== 'xray' && style !== 'wireframe' && !seeThrough();
         function prepare(mesh) {
             const material = mesh.material;
             if (patched.has(material)) return;
@@ -1834,10 +1858,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 prepare(mesh);
                 const material = mesh.material;
                 const base = material.userData.base;
-                const xray = style === 'xray';
+                const xray = style === 'xray' || seeThrough();
                 material.visible = style !== 'wireframe';
                 material.transparent = xray || base.transparent;
-                material.opacity = xray ? 0.28 : base.opacity;
+                material.opacity = xray ? (seeThrough() ? 0.16 : 0.28) : base.opacity;
                 material.depthWrite = xray ? false : base.depthWrite;
                 const planes = cut.plane ? [cut.plane] : [];
                 if (material.clippingPlanes?.length !== planes.length) {
@@ -1975,6 +1999,96 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             }
             return box;
         }
+
+        // The gap check. What is close on two parts is mostly where they hide
+        // each other, so they are see-through, unless a section opens them up.
+        const seeThrough = () => Boolean(gaps?.pair) && !cut.plane;
+        const gapMarks = new THREE.Group();
+        model.add(gapMarks);
+        gaps = gapCheck({
+            stage, panel: host.querySelector('[data-cad-gaps-panel]'), group: gapMarks, colours,
+            partOf(object) {
+                const meshesIn = meshes.filter((mesh) => isIn(mesh, object) && isShown(mesh));
+                const nameOf = (one) => rowOf(one)?.querySelector('.cad-name')?.textContent;
+                const own = everyBody.find((one) => one.object === object);
+                const holder = own?.component ? nameOf(componentGroups[own.component]) : null;
+                return { object, meshes: meshesIn, name: [holder, nameOf(object) || 'Body'].filter(Boolean).join(' \u203a ') };
+            },
+            toModel(mesh) { model.updateMatrixWorld(true); return toModel(mesh); },
+            project(point) {
+                const p = model.localToWorld(point.clone()).project(camera);
+                return [((p.x + 1) / 2) * stage.clientWidth, ((1 - p.y) / 2) * stage.clientHeight];
+            },
+            turned: (direction) => vector(direction).transformDirection(model.matrixWorld).toArray(),
+            plane: () => cut.plane,
+            changed({ pair }) {
+                if (pair !== undefined) framePair(pair);
+                restyle();
+            },
+            close: () => setGaps(false),
+        });
+        cleanups.push(() => gaps.stop());
+        afterRender.push(() => gaps.place());
+        // Two small parts of something big are brought closer. The view goes
+        // back out after, unless it was moved meanwhile.
+        let framedPair = null;
+        function framePair(pair) {
+            if (pair && !framedPair) {
+                const before = { zoom: camera.zoom, half: orthographic.top, target: controls.target.clone(), away: camera.position.distanceTo(controls.target), of: camera };
+                refit();
+                // Where one is much the smaller, it is round that one that they meet.
+                const small = gaps.pair.map((object) => new THREE.Box3().setFromObject(object).getBoundingSphere(new THREE.Sphere())).sort((a, b) => a.radius - b.radius)[0];
+                const closer = framed.radius / (small.radius * 1.6);
+                if (closer > 1.5) {
+                    const from = camera.position.clone().sub(controls.target);
+                    if (camera.isOrthographicCamera) camera.zoom *= closer;
+                    else from.divideScalar(closer);
+                    controls.target.copy(small.center);
+                    camera.position.copy(small.center).add(from);
+                    camera.updateProjectionMatrix();
+                    controls.update();
+                }
+                framedPair = { ...before, key: viewKey() };
+            } else if (!pair && framedPair) {
+                const { zoom, half, target, away, key, of } = framedPair;
+                framedPair = null;
+                if (key === viewKey() && of === camera) {
+                    turning.stop();
+                    const from = camera.position.clone().sub(controls.target).setLength(away);
+                    camera.zoom = zoom;
+                    sizeOrthographic(half);
+                    controls.target.copy(target);
+                    camera.position.copy(target).add(from);
+                    camera.updateProjectionMatrix();
+                    controls.update();
+                }
+            }
+            if (section.size) refreshSection();
+        }
+        const gapsItem = menuItem(tools.querySelector('[data-cad-inspect-menu]'), 'Gaps between parts', 'menuitemcheckbox', () => setGaps(!gaps.on),
+            'Click two parts to see how far apart they are on every side', icons.tools.gaps, 'G');
+        gapsItem.setAttribute('aria-checked', 'false');
+        // (An older unc doesn't measure them.)
+        gapsItem.hidden = !measure.clearance;
+        function setGaps(on) {
+            if (!measure.clearance) return;
+            // What is measured or selected already is what to check.
+            const start = on ? (pickedParts().length ? pickedParts() : whatIsSelected().filter(isShown)) : [];
+            if (on) {
+                setPicks([]);
+                select(null);
+                // Pulled apart, the gaps would be the view's and not the design's.
+                if (explode.on) setExplode(false);
+                if (isolated && !start.every((object) => isIn(object, isolated))) setIsolate(false);
+            }
+            gaps.set(on, start);
+            gapsItem.setAttribute('aria-checked', String(on));
+        }
+        escapes.push(() => {
+            if (!gaps.on) return false;
+            if (!gaps.back()) setGaps(false);
+            return true;
+        });
 
         // Section analysis: a plane across one of the design's axes, or
         // along a flat face, a sketch or a construction plane, moved with a
@@ -2529,6 +2643,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         }
         function setExplode(on) {
             if (on && !explode.on) {
+                if (gaps.on) setGaps(false);
                 model.updateMatrixWorld(true);
                 explode.parts = explodeParts();
                 if (explode.parts.length < 2) return;
@@ -2576,10 +2691,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         const hiddenForIsolate = [];
         beforeRender.push(() => {
             isolateButton.hidden = !(selected || isolated);
-            if (!isolated) return;
+            if (!alone()) return;
             model.traverse((object) => {
                 if (object.parent === picked || !object.visible || !(object.isMesh || object.isLineSegments || object.isLine)) return;
-                if (object.parent === marks || within(object)) return;
+                if (object.parent === marks || object.parent === gapMarks || within(object)) return;
                 object.visible = false;
                 hiddenForIsolate.push(object);
             });
@@ -2603,13 +2718,14 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
-        // S, O, E, I and V, like F, while the pointer is over the viewer.
+        // G, S, O, E, I and V, like F, while the pointer is over the viewer.
         document.addEventListener('keydown', (event) => {
             if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
             if (isTyping(event.target)) return;
             if (!viewerKeys()) return;
             const key = event.key.toLowerCase();
-            if (key === 's') setSection(!cut.plane);
+            if (key === 'g' && measure.clearance) setGaps(!gaps.on);
+            else if (key === 's') setSection(!cut.plane);
             else if (key === 'o') setOverhang(!overhang.on);
             else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);
             else if (key === 'e') setExplode(!explode.on);
@@ -2665,6 +2781,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 design.exactFaces().then((found) => {
                     if (destroyed || !found) return;
                     for (const mesh of meshes) mesh.userData.surfaces = (mesh.userData.source?.copy?.of ?? mesh.userData.source)?.faceSurfaces || mesh.userData.surfaces;
+                    gaps.again();
                 }).catch(() => { /* measuring still reads the display mesh */ });
             }, 200);
             cleanups.push(() => clearTimeout(later));
@@ -2752,6 +2869,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             overhang.key = '';
             if (destroyed) return;
             if (selected) select(null);
+            gaps.back();
             changed();
         }
         cleanups.push(() => rollBodies(null));
