@@ -1048,10 +1048,11 @@ describe('the look', () => {
         assert.equal(seen[3][1], seen[0][1]);
         await page.close();
     });
-    test('the gaps between two parts show on every side, in colour', async (t) => {
+    test('the gaps between parts show in colour, for all of them or those picked', async (t) => {
         const page = await viewerPage();
         // A block 0.2 mm above a plate that is under it, 0.05 mm from a wall on
-        // its right and touching one on its left.
+        // its right that a peg is 0.1 mm into, touching one on its left, and 0.4 mm
+        // under a lid.
         const able = await page.evaluate(async (parts) => {
             const { createUnc, measure } = await import('@arcaege/unc');
             const { mount } = await import('/viewer/src/index.js');
@@ -1065,18 +1066,28 @@ describe('the look', () => {
             document.getElementById('now').style.cssText = 'width:1200px';
             document.head.append(Object.assign(document.createElement('style'), { textContent: '.cad-root .cad-stage { height: 600px }' }));
             mount(document.getElementById('now'), { open: async () => designs[0] });
-            return Boolean(measure.clearance);
+            return Boolean(measure.clearances);
         }, [
             { name: 'Block', stl: [...stlBox([20, 20, 20])], at: [0, 0, 0.02] },
             { name: 'Plate', stl: [...stlBox([60, 40, 5])], at: [-2, -1, -0.5] },
             { name: 'Wall', stl: [...stlBox([5, 20, 20])], at: [2.005, 0, 0] },
             { name: 'Stop', stl: [...stlBox([5, 20, 20])], at: [-0.5, 0, 0] },
+            { name: 'Lid', stl: [...stlBox([20, 20, 5])], at: [0, 0, 2.06] },
+            { name: 'Peg', stl: [...stlBox([10, 5, 5])], at: [2.495, 0.75, 0.75] },
         ]);
         // An older unc doesn't measure them, and then it isn't offered.
-        if (!able) { await page.close(); t.skip('this unc has no measure.clearance'); return; }
+        if (!able) { await page.close(); t.skip('this unc has no measure.clearances'); return; }
         const panel = page.locator('#now [data-cad-gaps-panel]');
-        const rows = async () => Object.fromEntries(await panel.locator('.cad-param:not(.cad-gap-part)').evaluateAll((all) => all.map((one) => [one.querySelector('dt').textContent, one.querySelector('dd').textContent])));
-        const pick = (name) => page.locator('#now .cad-row', { has: page.locator('.cad-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.cad-name').click();
+        const pick = (name, options) => page.locator('#now .cad-row', { has: page.locator('.cad-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.cad-name').click(options);
+        // Measured, with the labels in the view.
+        const labels = async () => {
+            await page.waitForTimeout(100);
+            await page.waitForFunction(() => document.querySelector('#now .cad-gap-progress').hidden);
+            await page.waitForTimeout(100);
+            return page.locator('#now .cad-gap:not([hidden])').evaluateAll((all) => all.map((one) => one.textContent).sort());
+        };
+        const list = () => panel.locator('li').allTextContents().then((all) => all.sort());
+        const chosen = () => page.locator('#now .cad-row.is-selected .cad-name').allTextContents().then((all) => all.sort());
         // How many pixels have about that colour, lit or not.
         const coloured = async ([r, g, b]) => page.evaluate(async ({ shot, wanted }) => {
             const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${shot}`)).blob());
@@ -1091,52 +1102,61 @@ describe('the look', () => {
             }
             return count;
         }, { shot: (await page.locator('#now .cad-stage').screenshot()).toString('base64'), wanted: [r, g, b] });
-        const [blue, amber, green] = [[63, 125, 246], [255, 179, 0], [31, 178, 135]];
+        const [red, blue, amber, green, purple] = [[237, 51, 41], [63, 125, 246], [255, 179, 0], [31, 178, 135], [115, 38, 181]];
 
+        // All of them to begin with. Where they touch there is a colour and no label.
         await page.locator('#now .cad-stage > canvas').first().waitFor();
         await page.mouse.move(600, 560);
+        await page.waitForTimeout(300);
+        // (The axes have some of those colours too.)
+        const before = new Map();
+        for (const colour of [red, blue, amber, green, purple]) before.set(colour, await coloured(colour));
         await page.keyboard.press('g');
-        assert.match(await panel.textContent(), /Click two parts/);
-        await pick('Block');
-        assert.match(await panel.textContent(), /Now click the other part/);
-        await pick('Plate');
-        await panel.locator('.cad-swatch').first().waitFor();
-        assert.deepEqual(await rows(), { Bottom: '0.20 mm' });
-        await page.waitForFunction(() => document.querySelectorAll('#now .cad-gap').length === 1);
-        await page.waitForTimeout(600);
-        assert.ok(await coloured(green) > 500, 'the gap has no colour');
-        assert.equal(await coloured(amber), 0);
+        assert.deepEqual(await labels(), ['-0.10', '0.05', '0.20', '0.40']);
+        for (const [colour, count] of before) assert.ok(await coloured(colour) > count + 200, `no ${colour}`);
+        assert.deepEqual(await list(), ['Block, Lid: Top 0.40 mm', 'Block, Plate: Bottom 0.20 mm', 'Block, Stop: Left 0 mm', 'Block, Wall: Right 0.05 mm', 'Plate, Stop: Top 0 mm', 'Plate, Wall: Top 0 mm', 'Wall, Peg: Right -0.10 mm']);
+        // It says no more than what the colours are.
+        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'GAPS×<00<0.1<0.3<0.5mm');
         await page.locator('#now').screenshot({ path: `${PICTURES}/gaps.png` });
 
-        // Clicking the block, which is one of the two, starts again with it.
-        await pick('Block');
-        assert.match(await panel.textContent(), /Now click the other part/);
+        // One of them with all that is around it, and then only two.
         await pick('Wall');
-        await panel.locator('.cad-swatch').first().waitFor();
-        assert.deepEqual(await rows(), { Right: '0.05 mm' });
-        await page.waitForTimeout(600);
+        assert.deepEqual(await labels(), ['-0.10', '0.05']);
+        assert.deepEqual(await chosen(), ['Wall']);
+        await pick('Block');
+        assert.deepEqual(await labels(), ['0.05 mm']);
+        assert.deepEqual(await chosen(), ['Block', 'Wall']);
         assert.ok(await coloured(amber) > 500);
-
-        // Where they touch there is a colour and no label.
+        // Two are measured however far apart they are.
         await pick('Block');
         await pick('Stop');
-        await panel.locator('.cad-swatch').first().waitFor();
-        assert.deepEqual(await rows(), { Left: '0 mm' });
-        await page.waitForTimeout(600);
-        assert.ok(await coloured(blue) > 500);
-        assert.equal(await page.locator('#now .cad-gap').count(), 0);
-
-        // Esc goes back to picking, and then ends it.
+        assert.deepEqual(await labels(), ['20.05 mm']);
+        // More than two, a range of them too.
+        await pick('Block');
+        assert.deepEqual(await labels(), ['0.05']);
+        assert.deepEqual(await chosen(), ['Block', 'Stop', 'Wall']);
         await page.keyboard.press('Escape');
-        assert.match(await panel.textContent(), /Click two parts/);
-        assert.equal(await coloured(blue), 0);
+        assert.deepEqual(await chosen(), []);
+        await pick('Block');
+        await pick('Plate', { modifiers: ['Shift'] });
+        assert.deepEqual(await chosen(), ['Block', 'Lid', 'Peg', 'Plate']);
+        assert.deepEqual(await labels(), ['0.20', '0.40', '4.95']);
+
+        // Esc goes back to all, and then ends it.
+        await page.keyboard.press('Escape');
+        assert.deepEqual(await labels(), ['-0.10', '0.05', '0.20', '0.40']);
+        // One that is hidden isn't measured.
+        await page.locator('#now .cad-row', { has: page.locator('.cad-name', { hasText: /^Peg$/ }) }).locator('.cad-bulb').click();
+        assert.deepEqual(await labels(), ['0.05', '0.20', '0.40']);
+        await page.mouse.move(600, 560);
         await page.keyboard.press('Escape');
         assert.equal(await panel.isHidden(), true);
+        assert.equal(await coloured(amber), before.get(amber));
 
         // Clicking in the view picks parts too, and nothing is measured by it.
         await page.keyboard.press('g');
         await page.mouse.click(600, 300);
-        assert.match(await panel.textContent(), /Part 1/);
+        assert.equal((await chosen()).length, 1);
         assert.equal(await page.locator('#now [data-cad-measure-panel]').isHidden(), true);
         // The exploded view would make gaps of its own.
         await page.keyboard.press('e');

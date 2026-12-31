@@ -22,11 +22,13 @@ const VARIABLES = {
     support: ['--cad-3d-support', '#ed3329'],
     contact: ['--cad-3d-contact', '#2e73e6'],
     // The gap check: where two parts overlap, touch, are under 0.1 mm apart,
-    // and under 0.3 mm.
+    // under 0.3 mm, and under 0.5 mm. (Colour-blind people can tell them all
+    // apart: the last is as dark as it is for that.)
     overlap: ['--cad-3d-overlap', '#ed3329'],
     touching: ['--cad-3d-touching', '#3f7df6'],
     tight: ['--cad-3d-tight', '#ffb300'],
     close: ['--cad-3d-close', '#1fb287'],
+    loose: ['--cad-3d-loose', '#7326b5'],
     // The axes, shared by the grid, the origin and the view cube.
     x: ['--cad-3d-x', '#e0383e'],
     y: ['--cad-3d-y', '#2ea043'],
