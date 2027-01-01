@@ -62,7 +62,9 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 ### Turning the view
 
-Dragging turns the design about its own up axis and about the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms.
+Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. A small ring with a cross marks that point while it turns, and the view doesn't jump when a new one is chosen. To turn something around a point, start the drag on it.
+
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 
@@ -88,7 +90,7 @@ The viewer looks for 3DxWare when it opens something in 3D, so that is when the 
 
 The rest is for a SpaceMouse the browser lists itself.
 
-Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes and the middle of the view, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
 If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad` and `loopback-network`.
 

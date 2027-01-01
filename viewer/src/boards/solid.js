@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { centreMark, centreOf } from '../centre.js';
 import { decorate, el, showText } from '../dom.js';
 import { spaceMouse } from '../spacemouse/index.js';
 import { turner } from '../turn.js';
@@ -80,14 +81,22 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
 
     const caster = new THREE.Raycaster();
     const whole = new THREE.Sphere(new THREE.Vector3(), Math.hypot(built.bounds.maxX - built.bounds.minX, built.bounds.maxY - built.bounds.minY) / 2);
+    const isShown = (object) => { for (let o = object; o; o = o.parent) if (!o.visible) return false; return true; };
+    const hit = (ray) => {
+        caster.ray.copy(ray);
+        // (Lines are hit from a millimetre off.)
+        return caster.intersectObject(built.group, true).find(({ object }) => object.isMesh && isShown(object))?.point || null;
+    };
+    const { minX, minY, maxX, maxY } = built.bounds;
+    const flat = new THREE.Box3(new THREE.Vector3(minX, minY, 0), new THREE.Vector3(maxX, maxY, 0));
+    const showCentre = centreMark(renderer.domElement);
     // What the mouse turns and a SpaceMouse moves.
     const view = {
         camera, target: controls.target, up: camera.up.clone(), element: host,
         bounds: () => whole,
-        under(ray) {
-            caster.ray.copy(ray);
-            return caster.intersectObject(built.group, true)[0]?.point || null;
-        },
+        under: hit,
+        centre: (at) => centreOf({ camera, hit, box: () => flat }, at),
+        mark: (point) => showCentre(camera, point),
         begin() { moved = true; turning.stop(); },
         redraw: render,
         fit() { moved = false; see('angle'); },

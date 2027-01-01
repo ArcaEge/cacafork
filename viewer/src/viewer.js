@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
+import { centreMark, centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
@@ -273,6 +274,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         controls.addEventListener('change', render);
         // What the mouse turns and a SpaceMouse moves.
         const probe = new THREE.Raycaster();
+        const showCentre = centreMark(renderer.domElement);
         const view = {
             up: UP, target: controls.target, element: stage,
             get camera() { return camera; },
@@ -282,6 +284,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 if (viewHeight() > framed.radius * 2) return null;
                 probe.ray.copy(ray);
                 return probe.intersectObjects(meshes, false).find(kept)?.point || null;
+            },
+            centre: (at) => centreOf({ camera, box: boxOfShown, hit: (ray) => {
+                probe.ray.copy(ray);
+                const hit = probe.intersectObjects(meshes, false).find(kept);
+                // The inside of a body, seen through a section: the cut's own
+                // face is in front of it.
+                return hit && isInside(hit, ray) ? ray.intersectPlane(cut.plane, new THREE.Vector3()) || hit.point : hit?.point;
+            } }, at),
+            mark: (point) => showCentre(camera, point),
+            // What keeps a view as it was framed goes on doing so.
+            turned(change) {
+                const key = viewKey();
+                const framings = [[explode, 'view'], [framedPicked, 'key']].filter(([one, name]) => one?.[name] === key);
+                change();
+                for (const [one, name] of framings) one[name] = viewKey();
             },
             begin() { turning.stop(); },
             redraw: () => render(),
@@ -828,8 +845,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // Whether what is hit is the inside of a body, seen through a section:
         // there the cut's own face is in front of it.
-        const isInside = ({ face: { normal }, object }) => Boolean(cut.plane)
-            && normal.clone().transformDirection(object.matrixWorld).dot(raycaster.ray.direction) > 0;
+        const isInside = ({ face: { normal }, object }, ray = raycaster.ray) => Boolean(cut.plane)
+            && normal.clone().transformDirection(object.matrixWorld).dot(ray.direction) > 0;
 
         function pickFace() {
             const hit = raycaster.intersectObjects(meshes, false).find(kept);
@@ -1407,6 +1424,16 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         let up = ways[0];
         const upButton = tools.querySelector('[data-cad-up]');
 
+        // Around what is shown. Nothing else counts, so a stray construction
+        // line far away in a hidden sketch doesn't shrink the model to a dot.
+        function boxOfShown() {
+            const box = new THREE.Box3();
+            model.traverse((object) => {
+                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
+            });
+            return box;
+        }
+
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
         function fit(direction, upward = UP) {
@@ -1423,12 +1450,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             grid.material.uniforms.otherColor.value.set(colours[ground[1]]);
             paint(upAxis.material, up.at(-1));
             model.updateMatrixWorld(true);
-            // Only what is shown counts, so a stray construction line far
-            // away in a hidden sketch doesn't shrink the model to a dot.
-            const box = new THREE.Box3();
-            model.traverse((object) => {
-                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
-            });
+            const box = boxOfShown();
             if (box.isEmpty()) box.setFromObject(model);
             placeGrid(box);
             const sphere = box.getBoundingSphere(new THREE.Sphere());
@@ -1738,11 +1760,13 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         canvasOfCube.addEventListener('pointerup', (event) => {
             const down = cubeDown;
             cubeDown = null;
+            down?.drag();
             if (down && !down.dragged) {
                 const region = cubeRegion(event);
                 if (region) lookFrom(region);
             }
         });
+        canvasOfCube.addEventListener('pointercancel', () => { cubeDown?.drag(); cubeDown = null; });
         canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
         homeButton.addEventListener('click', () => fit());
         // The arrows turn the view 90 degrees: left and right about the
