@@ -41,6 +41,7 @@ const OFTEN = 250;
 const SELDOM = 0.08;
 
 const ends = BANDS.map(({ below }) => below - (below > NONE ? HAIR : 0));
+const LAST = ends[ends.length - 1];
 export const bandOf = (gap) => BANDS[ends.findIndex((end) => gap < end)]?.name || null;
 
 // A gap in words: less than 0 where they overlap.
@@ -101,6 +102,39 @@ void main() {
     gl_FragColor = vec4(colour * (0.62 + 0.38 * abs(facing.z)), 1.0);
     #include <colorspace_fragment>
 }`;
+
+// Triangles, each a list of { points, gaps }, as places that they share: x, y, z
+// and the gap of each, and which three are a triangle's. A big assembly has
+// millions, and this takes half the memory.
+export function shared(lists) {
+    const count = lists.reduce((sum, { gaps }) => sum + gaps.length, 0);
+    const places = new Float32Array(count * 4);
+    const bits = new Uint32Array(places.buffer);
+    const corners = new Uint32Array(count);
+    // Where a place is in the list, one more than that, by its own bits.
+    const mask = 2 ** Math.ceil(Math.log2(count * 1.5 + 1)) - 1;
+    const table = new Uint32Array(mask + 1);
+    let used = 0;
+    let at = 0;
+    for (const { points, gaps } of lists) {
+        for (let k = 0; k < gaps.length; k++) {
+            const to = used * 4;
+            // (Adding 0 makes -0 the same as 0.)
+            for (let m = 0; m < 3; m++) places[to + m] = points[k * 3 + m] + 0;
+            places[to + 3] = gaps[k] + 0;
+            let slot = 0;
+            for (let m = 0; m < 4; m++) slot = Math.imul(slot ^ bits[to + m] ^ (bits[to + m] >>> 15), 0x9e3779b1);
+            slot = (slot ^ (slot >>> 16)) & mask;
+            for (;; slot = (slot + 1) & mask) {
+                const one = table[slot];
+                if (!one) { table[slot] = ++used; corners[at++] = used - 1; break; }
+                const from = (one - 1) * 4;
+                if (bits[from] === bits[to] && bits[from + 1] === bits[to + 1] && bits[from + 2] === bits[to + 2] && bits[from + 3] === bits[to + 3]) { corners[at++] = one - 1; break; }
+            }
+        }
+    }
+    return { places: places.slice(0, used * 4), corners };
+}
 
 // Which labels two parts have: a side's tightest, and its widest if that is
 // another gap. Where they touch the colour says it all.
@@ -203,18 +237,13 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
     // have thousands of pairs.
     function colour(found) {
         const near = found.flatMap((one) => one.close).filter(({ gaps }) => gaps.length);
-        const count = near.reduce((sum, { gaps }) => sum + gaps.length, 0);
-        if (!count) return;
-        const [points, gaps] = [new Float32Array(count * 3), new Float32Array(count)];
-        let at = 0;
-        for (const one of near) {
-            points.set(one.points, at * 3);
-            gaps.set(one.gaps, at);
-            at += one.gaps.length;
-        }
+        if (!near.length) return;
+        const { places, corners } = shared(near);
         const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
-        geometry.setAttribute('gap', new THREE.BufferAttribute(gaps, 1));
+        const all = new THREE.InterleavedBuffer(places, 4);
+        geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(all, 3, 0));
+        geometry.setAttribute('gap', new THREE.InterleavedBufferAttribute(all, 1, 3));
+        geometry.setIndex(new THREE.BufferAttribute(corners, 1));
         group.add(new THREE.Mesh(geometry, material));
     }
 
@@ -361,7 +390,7 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
         try {
             // Two by themselves have their labels first, as their colours are
             // finer and take longer.
-            for (const passes of two ? [{ within: 0, detail: 1 }, { within: WIDEST, detail: 1 }] : [{ within: WIDEST }]) {
+            for (const passes of two ? [{ within: 0, detail: 1 }, { within: LAST, detail: 1 }] : [{ within: LAST }]) {
                 let found = [];
                 let since = performance.now();
                 for await (const { done, one, two: other, found: gap } of measure.clearances(lists, { ...options, ...passes })) {
