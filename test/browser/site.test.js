@@ -1116,7 +1116,7 @@ describe('the look', () => {
         for (const [colour, count] of before) assert.ok(await coloured(colour) > count + 200, `no ${colour}`);
         assert.deepEqual(await list(), ['Block, Lid: Top 0.40 mm', 'Block, Plate: Bottom 0.20 mm', 'Block, Stop: Left 0 mm', 'Block, Wall: Right 0.05 mm', 'Plate, Stop: Top 0 mm', 'Plate, Wall: Top 0 mm', 'Wall, Peg: Right -0.10 mm']);
         // It says no more than what the colours are.
-        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'GAPS×<00<0.1<0.3<0.5mm');
+        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'TOLERANCES×<00<0.1<0.3<0.5mm');
         await page.locator('#now').screenshot({ path: `${PICTURES}/gaps.png` });
 
         // One of them with all that is around it, and then only two.

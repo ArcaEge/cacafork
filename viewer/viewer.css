@@ -560,7 +560,7 @@ html.cad-locked { overflow: hidden; }
 }
 .cad-root .cad-menu-line { height: 1px; margin: calc(4 * var(--px)) 0; background: var(--cad-line); }
 
-/* Section and overhang analysis panels. */
+/* Section and overhang panels. */
 .cad-root .cad-segmented { display: flex; gap: calc(4 * var(--px)); margin-bottom: calc(8 * var(--px)); }
 .cad-root .cad-segmented .cad-tool:last-child { margin-left: auto; }
 .cad-root .cad-cut-here { margin-top: calc(8 * var(--px)); }

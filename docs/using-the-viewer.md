@@ -33,11 +33,11 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (gaps, section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
 
-### The gaps between parts
+### Tolerances
 
-G, or Gaps between parts under Inspect, shows how far apart the parts are where they face each other. Every body that is shown is checked against those around it, and what is close is coloured, with labels in millimetres where it is tightest:
+G, or Tolerances under Inspect, shows how far apart the parts are where they face each other. Every body that is shown is checked against those around it, and what is close is coloured, with labels in millimetres where it is tightest:
 
 | | |
 | --- | --- |

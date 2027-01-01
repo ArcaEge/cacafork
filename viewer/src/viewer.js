@@ -1004,7 +1004,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 body.append(along);
             }
             if (measure.clearances && pickedParts().length === 2) {
-                const fit = button('cad-tool cad-cut-here', 'Gaps between these parts', 'Show the gaps on all sides of the two parts (G)');
+                const fit = button('cad-tool cad-cut-here', 'Tolerances between these parts', 'Show the gaps on all sides of the two parts (G)');
                 fit.addEventListener('click', () => setGaps(true));
                 body.append(fit);
             }
@@ -1840,7 +1840,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         tools.querySelectorAll('[data-cad-scene]').forEach((b) => { b.hidden = false; });
         tools.querySelector('[data-cad-export-menu]').parentElement.hidden = !canExport;
 
-        // ---- display styles, section and overhang analysis, isolate ----
+        // ---- display styles, section, overhangs, isolate ----
         // The body materials are patched once, the first time any of these
         // is used: a section's cut gets its face, and faces a printer would
         // need supports for are tinted.
@@ -2125,7 +2125,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             if (wanted !== framedFor && section.size) refreshSection();
             framedFor = wanted;
         }
-        const gapsItem = menuItem(tools.querySelector('[data-cad-inspect-menu]'), 'Gaps between parts', 'menuitemcheckbox', () => setGaps(!gaps.on),
+        const gapsItem = menuItem(tools.querySelector('[data-cad-inspect-menu]'), 'Tolerances', 'menuitemcheckbox', () => setGaps(!gaps.on),
             'How far apart the parts are. Click some to see only those', icons.tools.gaps, 'G');
         gapsItem.setAttribute('aria-checked', 'false');
         // (An older unc doesn't measure them.)
@@ -2495,13 +2495,13 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
-        // Overhang analysis, for 3D printing: faces pointing down more
+        // Overhangs, for 3D printing: faces pointing down more
         // steeply than the angle (from flat, measured from the build plate)
         // need supports. The model is printed the way up it is shown, on
         // its lowest point; faces resting there are the bed contact.
         const overhangPanel = host.querySelector('[data-cad-overhang-panel]');
         const overhang = { on: false, angle: 45, key: '', stats: null };
-        const overhangItem = menuItem(inspectMenu, 'Overhang analysis', 'menuitemcheckbox', () => setOverhang(!overhang.on),
+        const overhangItem = menuItem(inspectMenu, 'Overhangs', 'menuitemcheckbox', () => setOverhang(!overhang.on),
             'Colour faces that need supports', icons.tools.overhang, 'O');
         overhangItem.setAttribute('aria-checked', 'false');
         function bedY() {
@@ -2562,7 +2562,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const stats = overhang.stats;
             const head = el('div', 'cad-dialog-head');
             const title = el('span', 'cad-dialog-title');
-            title.append(el('span', '', 'OVERHANG ANALYSIS'));
+            title.append(el('span', '', 'OVERHANGS'));
             const close = button('cad-dialog-close', '&times;', 'End the analysis');
             close.addEventListener('click', () => setOverhang(false));
             head.append(title, close);

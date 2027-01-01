@@ -147,8 +147,8 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
 
     const head = el('div', 'cad-dialog-head');
     const title = el('span', 'cad-dialog-title');
-    title.append(el('span', '', 'GAPS'));
-    const shut = button('cad-dialog-close', '&times;', 'End the gap check');
+    title.append(el('span', '', 'TOLERANCES'));
+    const shut = button('cad-dialog-close', '&times;', 'Close tolerances');
     shut.addEventListener('click', close);
     head.append(title, shut);
     const body = el('div', 'cad-dialog-body');
