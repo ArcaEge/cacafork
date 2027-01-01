@@ -60,25 +60,34 @@ const tree = {
     caret: line('M6 4.5 9.5 8 6 11.5'),
     home: line('M2.5 8 8 3l5.5 5M4.2 6.7v6.3h7.6V6.7'),
     turn: SVG('<path d="M8 3.5 13 11H3z" fill="currentColor"/>'),
-    // Clockwise. The other way round is its mirror image.
-    roll: line('M2.2 10.4A6.4 6.4 0 0 1 12.6 6.6M13.4 2.6v4.6H8.8'),
+    // Clockwise, on the circle round the view cube that the arrows are on, with a wider line
+    // that can't be seen to press. The other way round is its mirror image.
+    roll: '<svg viewBox="0 0 24 22" width="24" height="22" aria-hidden="true"><path d="M4 7.7A54 54 0 0 1 18.1 16.9" fill="none" stroke="transparent" stroke-width="14"/><path d="M4 7.7A54 54 0 0 1 18.1 16.9M17.7 12.3L18.1 16.9 13.5 16.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-// A cube, for the ways to draw a body: its outline, the edges in front and
-// those behind, and its three faces, each as see-through as said.
-const CUBE = { outline: 'M8 1.8 13.5 4.9v6.2L8 14.2 2.5 11.1V4.9z', front: 'M2.5 4.9 8 8l5.5-3.1M8 8v6.2', behind: 'M2.5 11.1 8 8l5.5 3.1M8 8V1.8' };
+// A cube, for the ways to draw a body: its outline, the edges in front, and its three faces, each as see-through as said.
+const CUBE = { outline: 'M8 1.8 13.5 4.9v6.2L8 14.2 2.5 11.1V4.9z', front: 'M2.5 4.9 8 8l5.5-3.1M8 8v6.2' };
 const faces = (...shades) => ['M8 1.8 13.5 4.9 8 8 2.5 4.9z', 'M2.5 4.9 8 8v6.2l-5.5-3.1z', 'M13.5 4.9 8 8v6.2l5.5-3.1z']
     .map((d, k) => `<path d="${d}" fill="currentColor" opacity="${shades[k]}"/>`).join('');
 const drawn = (d, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" ${extra}/>`;
+
+// The ways to draw one are the same pieces, so that one can turn into the next (see
+// morph() in dom.js): how solid each face is, the outline and the edges in front, and how
+// the edges behind are dashed. All of those start in the middle, and are less than 7 long.
+const EDGES = { front: ['M8 8 2.5 4.9', 'M8 8l5.5-3.1', 'M8 8v6.2'], behind: ['M8 8l-5.5 3.1', 'M8 8l5.5 3.1', 'M8 8V1.8'] };
+const edge = (d, dashes, extra = '') => drawn(d, `stroke-dasharray="${dashes}" opacity="${dashes === NONE ? 0 : 1}"${extra}`);
+const [NONE, ALL, DASHED] = ['0 7', '7 0', '1.6 1.4'];
+const cubeOf = (shades, outline, front, behind) => SVG(`<g class="cad-i-cube">${faces(...shades)}${drawn(CUBE.outline, `opacity="${outline}"`)}${
+    EDGES.front.map((d) => edge(d, front, ' stroke-linecap="round"')).join('')}${EDGES.behind.map((d) => edge(d, behind)).join('')}</g>`);
 
 // A stack of layers, with the top one filled and those under it as solid as said.
 const layers = (under) => SVG(`<path d="M8 2l6 3-6 3-6-3z" fill="currentColor" fill-opacity=".45"/>${drawn('M8 2l6 3-6 3-6-3z', 'stroke-linecap="round"')}${under ? drawn('M2 8l6 3 6-3M2 11l6 3 6-3', `stroke-linecap="round" opacity="${under}"`) : ''}`);
 
 const tools = {
-    edges: SVG(faces(0.15, 0.35, 0.55) + drawn(CUBE.outline + CUBE.front)),
-    shaded: SVG(faces(0.4, 0.65, 0.95)),
-    wireframe: SVG(drawn(CUBE.outline + CUBE.front + CUBE.behind)),
-    xray: SVG(faces(0.15, 0.2, 0.25) + drawn(CUBE.outline) + drawn(CUBE.behind, 'stroke-dasharray="1.6 1.4"')),
+    edges: cubeOf([0.15, 0.35, 0.55], 1, ALL, NONE),
+    shaded: cubeOf([0.4, 0.65, 0.95], 0, NONE, NONE),
+    wireframe: cubeOf([0, 0, 0], 1, ALL, ALL),
+    xray: cubeOf([0.15, 0.2, 0.25], 1, NONE, DASHED),
     move: line('M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2'),
     rotate: line('M13 8a5 5 0 1 1-1.6-3.7M13.2 2.6v2.6h-2.6'),
     isolate: SVG(ring(4.5, '<circle cx="8" cy="8" r="1.5" fill="currentColor"/>') + '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),

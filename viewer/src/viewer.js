@@ -6,7 +6,7 @@ import { browserEdge } from './browser-edge.js';
 import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
-import { button, decorate, el, reicon, relabel, roomFor, showText } from './dom.js';
+import { button, decorate, el, morph, reicon, relabel, roomFor, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { easer } from './ease.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
@@ -36,7 +36,8 @@ import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
-import { turner, TURNING, stepOf } from './turn.js';
+import { outlineOf, sweeping } from './sweep.js';
+import { stepOf, turner, TURNING } from './turn.js';
 import { steps, shownStep } from './steps.js';
 import { standing, upLabel, waysUp } from './up.js';
 
@@ -797,7 +798,25 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const glow = litUp(three, paint);
         // What is measured.
         const measured = litUp(three, paint, { picked: true });
-        cleanups.push(() => { glow.dispose(); measured.dispose(); });
+        // What is selected where that is several, and what a box would select (see sweep.js).
+        const several = litUp(three, paint, { picked: true });
+        const sameSeveral = remembered();
+        let swept = null;
+        let severalNow = null;
+        function hold() {
+            const objects = new Set(swept || chosen?.several());
+            // (As isIn has it, for many at once.)
+            const isOne = (object) => {
+                for (let o = object; o; o = o.parent !== model ? o.parent : o !== componentGroups[0] && holderOf(o)) if (objects.has(o)) return true;
+                return false;
+            };
+            const all = objects.size ? meshes.filter((mesh) => isOne(mesh) && isShown(mesh) && within(mesh)) : [];
+            const now = all.length ? sameSeveral(all.flatMap((mesh) => [mesh, mesh.geometry.attributes.position, ...mesh.matrixWorld.elements]), () => ({ meshes: all, hidden: false })) : null;
+            if (now === severalNow) return;
+            severalNow = now;
+            several.show(now, toModel, gaps.on);
+        }
+        cleanups.push(() => { glow.dispose(); measured.dispose(); several.dispose(); });
         let lighting = false;
         const pointer = pointing({
             element: renderer.domElement, aim, signal: stop.signal,
@@ -822,6 +841,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         beforeRender.push(() => {
             glow.place(renderer, model, cut.plane);
             measured.place(renderer, model, cut.plane);
+            hold();
+            several.place(renderer, model, cut.plane);
             if (lighting) return;
             camera.updateMatrixWorld();
             const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...model.matrixWorld.elements];
@@ -838,6 +859,48 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             setPicks([]);
             select(hit.object.parent);
             if (lit) reveal(lit);
+        });
+        // A drag with Shift selects bodies with a box.
+        let seen = { from: '', all: new Map() };
+        function rowsIn(area, touching) {
+            camera.updateMatrixWorld();
+            model.updateMatrixWorld(true);
+            const size = { width: stage.clientWidth, height: stage.clientHeight };
+            // (Kept for as long as the view stays as it is.)
+            const from = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, size.width, size.height].join();
+            if (seen.from !== from) seen = { from, all: new Map() };
+            const isIt = (mesh) => {
+                if (!seen.all.has(mesh)) seen.all.set(mesh, outlineOf(mesh, camera, size, cut.plane));
+                return seen.all.get(mesh)(area, touching);
+            };
+            // A row may stand for several that are drawn.
+            const parts = new Map();
+            for (const { object } of [...everyBody, ...earlier]) {
+                const row = isShown(object) && within(object) && rowOf(object);
+                if (row) parts.set(row, [...(parts.get(row) || []), ...object.children.filter((one) => one.isMesh && isShown(one))]);
+            }
+            return [...parts].filter(([, all]) => all.length && (touching ? all.some(isIt) : all.every(isIt))).map(([row]) => row);
+        }
+        sweeping({
+            element: renderer.domElement, holder: stage, signal: stop.signal,
+            able: () => !section.picking && !gizmo.dragging && !(gizmo.object && gizmo.axis),
+            // (OrbitControls would move the view.)
+            started(is) { controls.mouseButtons.LEFT = is ? null : THREE.MOUSE.ROTATE; },
+            over(area, touching) {
+                const rows = new Set(rowsIn(area, touching));
+                swept = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => rows.has(rowOf(object)));
+                render();
+            },
+            done(area, touching) {
+                swept = null;
+                if (area) {
+                    viewLast = false;
+                    setPicks([]);
+                    chosen.take(rowsIn(area, touching));
+                }
+                seen = { from: '', all: new Map() };
+                render();
+            },
         });
         // One picked while the browser was folded up is shown once it is open.
         host.querySelector('.cad-browser details').addEventListener('toggle', (event) => {
@@ -1538,7 +1601,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // was done: several at once come back at once.
         const keepShown = (all, on, after = changed) => past.add(shownStep(all.map(({ shows, was }) => ({ show: (to) => shows.show(to), isOn: () => shows.on, was })), on, after));
         wasSwitched = (row, object, was, after) => keepShown([{ shows: showing.get(row) || { get on() { return object.visible; }, show(on) { object.visible = on; } }, was }], !was, after);
-        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, switched: keepShown, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
+        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, marked: () => render(), switched: keepShown, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
             const folder = entry({ label: 'References, not drawn', icon: icons.tree.folder, open: false, note: String(design.references.length) });
@@ -2211,7 +2274,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         function showStyle() {
             styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === style)));
             const opener = displayMenu.previousElementSibling;
-            reicon(opener, icons.tools[style]);
+            morph(opener, icons.tools[style]);
             opener.title = `How the model is drawn: ${STYLES.find(([value]) => value === style)[1]}`;
         }
         function setStyle(value) {
@@ -3068,7 +3131,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             },
         ];
         others.mouse = [
-            { title: 'Mouse', keys: { Click: ['Measure a face, an edge or a point'], 'Double click': ['Pick up a part to move'], ...TURNING } },
+            { title: 'Mouse', keys: { Click: ['Measure a face, an edge or a point'], 'Double click': ['Pick up a part to move'],
+                'Shift+Drag right': ['Select the bodies inside a box'], 'Shift+Drag left': ['Select the bodies it touches'], ...TURNING, 'Shift+Drag': null, 'Ctrl+Drag': ['Move the view'] } },
             { title: `Mouse in the ${app.pane || 'Browser'} list`, keys: { 'Shift+Click': ['Select all from the last one to here'], 'Ctrl+Click': ['Add one, or take it out'] } },
         ];
         help.again();

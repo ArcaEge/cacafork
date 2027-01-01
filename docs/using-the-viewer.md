@@ -71,9 +71,13 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
 
-It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step. So does a drag with the middle button.
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step. So does a drag with the middle button.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides and the home view stand the design up, while its arrows leave it upside down.
+
+A drag with Shift selects bodies with a box. Dragged to the right, the box has a solid line and takes the bodies that are all inside it. Dragged to the left, it has a dotted line and takes each body it touches. Bodies behind others count, and those that are hidden or cut away don't. What it would take lights up on the way, and Esc gives it up. With nothing in it, nothing is selected. While Tolerances is open it picks the bodies to check. In a board in 3D, Shift with a drag still moves the view.
+
+Several bodies that are selected, here or in the browser, are lit up in the view.
 
 The buttons round the view cube work as Onshape's do. The four arrows turn the view and the two bent ones roll it, by 15° at a press, by 90° with Shift and by 5° with Ctrl (or Cmd). Presses add up. In a rolled view, or straight from above, the arrows go to what is on their side of the screen, and the next drag levels it, as after a free turn.
 

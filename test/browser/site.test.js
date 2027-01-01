@@ -838,6 +838,29 @@ describe('the look', () => {
         assert.equal(await section.isVisible(), true);
         await page.context().close();
     });
+    test('a drag with Shift selects bodies with a box, by what is inside or by what it touches', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
+        await drawn(page);
+        const box = await page.locator('.cad-stage > canvas').boundingBox();
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        const chosen = () => page.locator('.cad-row.is-selected').count();
+        const drag = async (from, to, dotted) => {
+            await page.keyboard.down('Shift');
+            await page.mouse.move(...from);
+            await page.mouse.down();
+            await page.mouse.move(...to, { steps: 4 });
+            assert.equal(await page.locator('.cad-sweep').evaluate((node) => getComputedStyle(node).borderTopStyle), dotted ? 'dotted' : 'solid');
+            await page.mouse.up();
+            await page.keyboard.up('Shift');
+        };
+        // A small box in the middle of it, each way.
+        await drag([x - 15, y - 15], [x + 15, y + 15], false);
+        assert.equal(await chosen(), 0);
+        await drag([x + 15, y - 15], [x - 15, y + 15], true);
+        assert.equal(await chosen(), 1);
+        await page.context().close();
+    });
     test('F fits the view and leaves it turned as it was, and Display has the icon of its style', async () => {
         const page = await visit();
         await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));

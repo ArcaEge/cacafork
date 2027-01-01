@@ -29,6 +29,18 @@ export function showText(node, text) {
     node.textContent = text || '';
     node.classList.toggle('is-busy', /…( \d+%)?$/.test(text || ''));
 }
+/**
+ * The same, but where the two are drawn with the same pieces it only changes those, which
+ * the stylesheet then animates.
+ */
+export function morph(node, icon) {
+    const slot = node.querySelector('.cad-icon');
+    const next = el('span');
+    next.innerHTML = icon;
+    const [now, then] = [slot, next].map((one) => [...one.querySelectorAll('*')]);
+    if (now.length !== then.length || now.some((one, k) => one.getAttribute('d') !== then[k].getAttribute('d'))) { slot.innerHTML = icon; return; }
+    now.forEach((one, k) => { for (const { name, value } of then[k].attributes) one.setAttribute(name, value); });
+}
 export const reicon = (node, icon) => { const slot = node.querySelector('.cad-icon'); if (slot) slot.innerHTML = icon; };
 
 export function button(className, html, title) {
