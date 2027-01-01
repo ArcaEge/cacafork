@@ -8,6 +8,7 @@ import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
+import { easer } from './ease.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
@@ -273,7 +274,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // Whether corners are darkened: not where bodies are seen through.
         let shaded = () => true;
         const afterRender = [];
+        // While the view is worked out that it will ease to, nothing is drawn.
+        let muted = false;
         const render = () => {
+            if (muted) return;
             beforeRender.forEach((step) => step());
             lights.aim(camera, framed.center, framed.radius);
             renderer.render(three, camera);
@@ -281,6 +285,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
+        // A view that frames something by itself eases there, until someone
+        // moves it.
+        const easing = easer();
+        const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+        cleanups.push(easing.stop);
+        controls.addEventListener('start', easing.stop);
         // What the mouse turns and a SpaceMouse moves.
         const probe = new THREE.Raycaster();
         const view = {
@@ -307,7 +317,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 change();
                 for (const [one, name] of framings) one[name] = viewKey();
             },
-            begin() { turning.stop(); },
+            begin() { turning.stop(); easing.stop(); },
             redraw: () => render(),
             fit: () => fit(),
         };
@@ -1521,8 +1531,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
-        function fit(direction, upward = UP) {
+        // `smooth` has it ease there, which is for one seen from the same side.
+        function fit(direction, upward = UP, smooth = false) {
             turning.stop();
+            const seen = () => [Math.log(viewHeight()), ...controls.target.toArray()];
+            const start = smooth && !stillness.matches ? seen() : null;
+            if (start) muted = true; else easing.stop();
             camera.up.copy(upward);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
@@ -1557,10 +1571,23 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(upButton, upLabel(up));
             // Framed while pulled apart: the exploded view keeps it framed.
             if (explode.on) explode.view = viewKey();
-            render();
+            muted = false;
+            if (!start) { render(); return; }
+            const to = seen();
+            const target = controls.target.clone();
+            const away = camera.position.clone().sub(target);
+            easing.go(start, to, ([height, ...middle], last) => {
+                const wider = last ? 1 : Math.exp(height - to[0]);
+                if (last) controls.target.copy(target); else controls.target.fromArray(middle);
+                camera.position.copy(away).multiplyScalar(camera.isOrthographicCamera ? 1 : wider).add(controls.target);
+                if (camera.isOrthographicCamera) camera.zoom = 1 / wider;
+                camera.updateProjectionMatrix();
+                camera.updateMatrixWorld();
+                render();
+            });
         }
         // All of what is shown, from where it is looked at now.
-        const refit = () => fit(camera.position.clone().sub(controls.target), camera.up.clone());
+        const refit = (smooth = false) => fit(camera.position.clone().sub(controls.target), camera.up.clone(), smooth);
 
         // ---- the ground grid ----
         // A square on the design's ground plane (XY for a Z-up design) a
@@ -1896,6 +1923,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(projectionButton, ortho ? 'Orthographic' : 'Perspective');
             if (from === to) return;
             turning.stop();
+            easing.finish();
             const offset = from.position.clone().sub(controls.target);
             if (ortho) {
                 orthographic.zoom = 1;
@@ -2221,7 +2249,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 setPicks([]);
                 select(null);
                 // Pulled apart, the gaps would be the view's and not the design's.
-                if (explode.on) setExplode(false);
+                if (explode.on) { setExplode(false); easing.finish(); }
                 if (isolated && !start.every((object) => isIn(object, isolated))) setIsolate(false);
             }
             gaps.set(on, start);
@@ -2779,16 +2807,16 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Keeps parts that spread out in view, zooming out from the same
         // side; a view someone has zoomed in or moved is left alone.
         function followExplode(followed) {
-            if (followed && !inView()) refit();
+            if (followed && !inView()) refit(true);
         }
         function applyExplode() {
-            const followed = explode.view === viewKey() || inView();
+            const followed = easing.on || explode.view === viewKey() || inView();
             moveExploded();
             if (explode.on) followExplode(followed);
             else if (explode.view) {
                 // Together again: back in close, if this view was framed for
                 // the parts pulled apart.
-                if (explode.view === viewKey()) refit();
+                if (easing.on || explode.view === viewKey()) refit(true);
                 explode.view = null;
             }
             refreshSection();
