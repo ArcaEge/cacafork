@@ -18,6 +18,7 @@ import { markup } from './markup.js';
 import { moves } from './moves.js';
 import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
 import { dotMaterials, litUp } from './lit.js';
+import { outlines } from './outlines.js';
 import { piecesNear } from './picking.js';
 import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
@@ -1973,6 +1974,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const patched = new WeakSet();
         const edgesOf = (mesh) => mesh.parent ? mesh.parent.children.filter((c) => c.isLineSegments) : [];
         let style = 'edges';
+        // The sides of round faces, which have no edges.
+        const sides = outlines({ paint, redraw: () => render() });
+        cleanups.push(sides.stop);
         shaded = () => style !== 'xray' && style !== 'wireframe' && !seeThrough();
         function prepare(mesh) {
             const material = mesh.material;
@@ -2029,6 +2033,17 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 }
             }
         }
+        // Drawn as the edges are.
+        beforeRender.push(() => {
+            sides.show(style === 'wireframe' ? meshes : null);
+            if (style !== 'wireframe') return;
+            const { material } = sides;
+            const planes = cut.plane ? [cut.plane] : [];
+            if ((material.clippingPlanes?.length || 0) !== planes.length || material.transparent !== seeThrough()) material.needsUpdate = true;
+            material.clippingPlanes = planes;
+            material.transparent = seeThrough();
+            material.opacity = seeThrough() ? 0.25 : 1;
+        });
         let dressed = 0;
         let dressing = false;
         // A body drawn later (one loaded on request) is dressed on the next
@@ -2120,7 +2135,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Saves the view as a PNG on a white background, named for the design.
         function capture() {
             // A theme's light edges would be lost on the white.
-            const recolour = (color) => meshes.forEach((mesh) => edgesOf(mesh).forEach((edge) => edge.material.color.set(color)));
+            const recolour = (color) => {
+                meshes.forEach((mesh) => edgesOf(mesh).forEach((edge) => edge.material.color.set(color)));
+                sides.material.color.set(color);
+            };
             recolour('#1b1f24');
             render();
             const source = renderer.domElement;
