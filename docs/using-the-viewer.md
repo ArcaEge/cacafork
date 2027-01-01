@@ -31,6 +31,8 @@ What a click in the 3D view would select lights up in white under the pointer: a
 
 A double click on a body in the 3D view picks it up to move, and the browser opens what it is in and scrolls to it. With the timeline rolled back it shows the body that one ends up as. In an assembly a part moves only as its joints allow, and stops where a joint's limits are reached, as unc 0.1.18 and later give them. A line under the toolbar says why when a part can't move, or when its joint isn't followed.
 
+The browser's right edge drags to another width, kept in `localStorage` (`caca-browser-width`) for the next design. A double click on it puts it back.
+
 In the browser, Shift with a click selects every body and component from the last one clicked to this one, and Ctrl (or Cmd) with a click adds one or takes it out. The switch of any of them, the buttons under the list or V then show or hide them all. V also hides the body a face, edge or point was last clicked on in the 3D view, and shows it again.
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.

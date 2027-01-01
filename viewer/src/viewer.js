@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
+import { browserEdge } from './browser-edge.js';
 import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
@@ -145,6 +146,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (escapes[k]()) { event.preventDefault(); event.stopPropagation(); return; }
         }
     }, { capture: true, signal: stop.signal });
+
+    cleanups.push(browserEdge(stage, stage.querySelector('.cad-browser')));
 
     working(starting);
     // The parts of a big file that are ready are looked at meanwhile.
