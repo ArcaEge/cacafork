@@ -4,7 +4,6 @@ import {
     CLEAR,
     COMMENT,
     COORDINATE_FORMAT,
-    createParser,
     DRILL,
     GRAPHIC,
     LOAD_POLARITY,
@@ -31,7 +30,8 @@ import {
 } from '@tracespace/identify-layers';
 import { emptyBounds, grow, hasArea, shapeBounds } from '../viewer/src/boards/model.js';
 import { closedLoops } from '../viewer/src/boards/outline.js';
-import { cutAway } from './cutaway.js';
+import { cutAway, cutOut, outlineOf } from './cutaway.js';
+import { readGerberText } from './gerberText.js';
 
 // Reads Gerber and Excellon files, a file for each layer of a board, into one
 // board (model.ts). tracespace parses them and works out what they draw.
@@ -56,7 +56,6 @@ const X2_TYPES = {
     NonPlated: TYPE_DRILL,
 };
 const MM_PER_INCH = 25.4;
-const PARSE_CHUNK = 64 * 1024;
 const ARC_STEP = Math.PI / 32;
 
 // Tracespace's plotter ignores %LPC*% and %SR*%, so each change of polarity, and the start of each block that is
@@ -124,49 +123,53 @@ function moved(shape, dx, dy) {
     return shape.t === 'line' ? { ...shape, pts: along(shape.pts) } : { ...shape, rings: shape.rings.map(along) };
 }
 
-// Clear shapes take away from what the file drew before them, so they are cut out of those shapes here and every
-// later step sees plain copper.
-function applyClear(items) {
-    const out = [];
-    const boxes = [];
-    let i = 0;
-    while (i < items.length) {
-        if (!items[i].clear) {
-            out.push(items[i]);
-            boxes.push(shapeBounds(items[i].shape));
-            i++;
-            continue;
-        }
-        const run = [];
-        const all = emptyBounds();
-        for (; i < items.length && items[i].clear; i++) {
-            const box = shapeBounds(items[i].shape);
-            run.push({ shape: items[i].shape, box });
-            shapeBounds(items[i].shape, all);
-        }
-        for (let k = 0; k < out.length; k++) {
-            const item = out[k];
-            if (!item || !overlaps(boxes[k], all)) continue;
-            const hits = run.filter((c) => overlaps(c.box, boxes[k]));
-            if (!hits.length) continue;
-            const rest = cutAway(
-                [item.shape],
-                hits.map((c) => c.shape),
-            );
-            out[k] = rest ? { ...item, shape: rest } : null;
-            if (rest) boxes[k] = shapeBounds(rest);
-        }
+// Finds which of some boxes meet another, in their own order.
+function boxFinder(boxes) {
+    const all = emptyBounds();
+    for (const box of boxes) {
+        grow(all, box.minX, box.minY);
+        grow(all, box.maxX, box.maxY);
     }
-    return out.filter((item) => item !== null);
+    const across = Math.max(1, Math.min(256, Math.ceil(Math.sqrt(boxes.length))));
+    const [stepX, stepY] = [(all.maxX - all.minX) / across || 1, (all.maxY - all.minY) / across || 1];
+    const place = (v, step) => Math.max(0, Math.min(across - 1, Math.floor(v / step)));
+    const span = (box) => [place(box.minX - all.minX, stepX), place(box.maxX - all.minX, stepX), place(box.minY - all.minY, stepY), place(box.maxY - all.minY, stepY)];
+    const cells = new Map();
+    const wide = [];
+    boxes.forEach((box, k) => {
+        const [x0, x1, y0, y1] = span(box);
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 1024) wide.push(k);
+        else for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+            const key = x * across + y;
+            if (cells.has(key)) cells.get(key).push(k); else cells.set(key, [k]);
+        }
+    });
+    return (wanted) => {
+        if (!overlaps(wanted, all)) return [];
+        const found = new Set(wide.filter((k) => overlaps(boxes[k], wanted)));
+        const [x0, x1, y0, y1] = span(wanted);
+        for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (const k of cells.get(x * across + y) ?? []) if (overlaps(boxes[k], wanted)) found.add(k);
+        return [...found].sort((a, b) => a - b);
+    };
+}
+
+// Clear shapes take away from what the file drew before them, so they are cut out of those shapes here and every
+// later step sees plain copper. Each shape is cut once, by all that is cleared after it: a file can change between
+// dark and clear thousands of times, and a big pour takes a while to cut.
+function applyClear(items) {
+    const cuts = items.flatMap((item, k) => (item.clear ? [{ shape: item.shape, k }] : []));
+    const near = boxFinder(cuts.map(({ shape }) => shapeBounds(shape)));
+    const outlines = [];
+    return items.flatMap((item, k) => {
+        if (item.clear) return [];
+        const hits = near(shapeBounds(item.shape)).filter((c) => cuts[c].k > k);
+        if (!hits.length) return [item];
+        const rest = cutOut([item.shape], hits.map((c) => (outlines[c] ??= outlineOf(cuts[c].shape))));
+        return rest ? [{ ...item, shape: rest }] : [];
+    });
 }
 
 const overlaps = (a, b) => a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
-
-function parseLayer(text) {
-    const parser = createParser();
-    for (let i = 0; i < text.length; i += PARSE_CHUNK) parser.feed(text.slice(i, i + PARSE_CHUNK));
-    return parser.result();
-}
 
 function x2Identity(text) {
     const match = FILE_FUNCTION.exec(text.slice(0, 8192));
@@ -215,7 +218,7 @@ function readLayers(files) {
         try {
             const text = new TextDecoder().decode(bytes);
             if (!isLayerText(name, text)) return [];
-            const tree = parseLayer(text);
+            const tree = readGerberText(text);
             if (tree.filetype === DRILL) keepCommentFormat(tree);
             else addMarks(tree);
             return [{ id: `layer-${i}`, filename: name, tree, x2: x2Identity(text) }];

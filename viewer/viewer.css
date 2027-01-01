@@ -921,7 +921,8 @@ html.cad-locked { overflow: hidden; }
 /* The browser dragged to another width (browser-edge.js), as far as leaves room
    for the view cube beside it. What goes by its width follows. */
 .cad-root .cad-stage.is-browser-sized { --cad-browser-fit: min(var(--cad-browser-width), 100% - 130 * var(--px)); }
-.cad-root .cad-stage.is-browser-sized > .cad-browser { box-sizing: border-box; width: calc(var(--cad-browser-fit)); }
+.cad-root .cad-stage.is-browser-sized > .cad-browser,
+.cad-root .cad-stage.is-browser-sized > .cad-board-pane > .cad-browser { box-sizing: border-box; width: calc(var(--cad-browser-fit)); }
 .cad-root .cad-stage.is-browser-sized > .cad-status:not(.is-wide) { padding-left: calc(var(--cad-browser-fit) + 20 * var(--px)); }
 .cad-root .cad-stage.is-browser-sized > .cad-tools { max-width: calc(100% - var(--cad-browser-fit) - 24 * var(--px)); }
 /* Mostly beside the browser, to leave its scrollbar be, and wider to grab than
@@ -1319,7 +1320,7 @@ html.cad-locked { overflow: hidden; }
     text-align: left;
     cursor: pointer;
 }
-.cad-root .cad-board-row { gap: calc(8 * var(--px)); padding-left: calc((8 + 14 * var(--depth, 0)) * var(--px)); }
+.cad-root .cad-board-row { gap: calc(8 * var(--px)); padding-left: calc(8 * var(--px)); }
 .cad-root .cad-board-row .cad-name { flex: 0 1 auto; min-width: calc(24 * var(--px)); }
 .cad-root .cad-board-row .cad-count { flex: 1; overflow: hidden; text-align: right; text-overflow: ellipsis; }
 .cad-root button.cad-board-row:hover { background: var(--cad-hover); }
@@ -1328,8 +1329,8 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-board-layer .cad-swatch { flex: none; margin: 0 calc(4 * var(--px)); }
 .cad-root .cad-node.is-off .cad-swatch { opacity: 0.35; }
 .cad-root .cad-row button.cad-board-only {
+    display: block;
     flex: 1;
-    justify-content: flex-start;
     width: auto;
     height: 100%;
     color: inherit;

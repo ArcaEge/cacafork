@@ -152,9 +152,9 @@ export const KINDS = {
     '.usdc': beta(USD),
     '.usdz': beta(USD),
     '.3dxml': beta(program('3DXML')),
+    '.dwg': beta(program('AutoCAD')),
     // unc can tell these and show the picture saved in them, but not yet read
     // the shapes in them.
-    '.dwg': beta(program('AutoCAD')),
     '.rvt': beta(REVIT),
     '.rfa': beta(REVIT),
     '.vwx': beta(program('Vectorworks')),

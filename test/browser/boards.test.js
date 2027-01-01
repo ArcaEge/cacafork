@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { after, before, describe, test } from 'node:test';
 import { chromium } from 'playwright';
 import { createServer } from '../../server/server.js';
-import { gerbers, ibomPage, kicadProject, modelOf, oldSchematic, vrmlBox, withModels } from '../boards.js';
+import { deepSchematic, gerbers, ibomPage, kicadProject, modelOf, oldSchematic, vrmlBox, withModels } from '../boards.js';
 import { stepBox, zipOf } from '../files.js';
 
 // Circuit boards in a real browser: KiCad projects, Gerbers and interactive BOMs,
@@ -86,6 +86,46 @@ describe('circuit boards', () => {
             await picture(page, `board-3d-${colorScheme}`);
             await done(page);
         }
+    });
+
+    test('a deep schematic: its sheets fold, and its list is dragged wider', async () => {
+        const page = await visit(zip('mixer.zip', deepSchematic()));
+        const list = page.locator('.cad-board-pane:not([hidden]) .cad-board-side');
+        const sheet = (name) => list.getByRole('button', { name, exact: true });
+        const width = async () => Math.round((await list.boundingBox()).width);
+        await picture(page, 'sheets');
+        await press(page, 'Collapse Power');
+        assert.equal(await sheet('Digital').isVisible(), false);
+        assert.ok(await sheet('Output 3').isVisible());
+        await picture(page, 'sheets-folded');
+        // By the keyboard, and then a sheet inside is opened some other way.
+        await list.getByRole('button', { name: 'Expand Power' }).press('Enter');
+        await sheet('Digital').click();
+        await press(page, 'Collapse Power');
+        await press(page, 'Sheet above');
+        assert.equal(await sheet('Regulators').getAttribute('aria-current'), 'true');
+        assert.ok(await sheet('Regulators').isVisible());
+
+        const before = await width();
+        const edge = page.getByRole('separator', { name: 'Width of the lists' });
+        const { x, y, width: across, height } = await edge.boundingBox();
+        const [from, middle] = [x + across / 2, y + height / 2];
+        await page.mouse.move(from, middle);
+        await page.mouse.down();
+        await page.mouse.move(from + 60, middle);
+        await page.mouse.move(from + 120, middle);
+        await page.mouse.up();
+        assert.equal(await width(), before + 120);
+        const [side, tools] = [await list.boundingBox(), await page.locator('.cad-tools').boundingBox()];
+        assert.ok(tools.x >= side.x + side.width);
+        await picture(page, 'sheets-wide');
+        await page.reload();
+        await page.setInputFiles('#files', zip('mixer.zip', deepSchematic()));
+        await drawn(page);
+        assert.equal(await width(), before + 120);
+        await edge.dblclick();
+        assert.equal(await width(), before);
+        await done(page);
     });
 
     test("a board's 3D models take their boxes' place, and KiCad's own are asked for by name", async () => {

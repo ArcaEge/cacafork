@@ -621,7 +621,7 @@ const MAIN = {
     junctions: [[112, 26], [202, 40], [202, 54], [202, 68]],
     labels: [['BTN', 92, 36], ['SWDIO', 92, 40], ...[1, 2, 3, 4].flatMap((n) => [[`LED${n}`, 125, 33 + 2 * n], [`LED${n}`, 162, 12 + 14 * n]]), ['BTN', 30, 74], ['BTN', 114, 74], ['SWDIO', 114, 76]],
     notes: [['BTN is held high by the pull-up in U1.', 20, 87], ['Each LED takes about 4 mA.', 156, 86], ['1. Both holes take an M2.5 screw.\n2. SWDIO is the only debug wire.\n3. C3 is on the back, by pin 4 of U1.', 88, 106]],
-    child: { name: 'Power', file: 'power.kicad_sch', x: 22, y: 26, width: 24, height: 16, pin: ['+3V3', 46, 32] },
+    children: [{ name: 'Power', file: 'power.kicad_sch', x: 22, y: 26, width: 24, height: 16, pin: ['+3V3', 46, 32] }],
 };
 
 const POWER = {
@@ -712,7 +712,7 @@ function kicadSheet(sheet, { project, title, key, path, root = true }) {
     });
     const parts = [...sheet.parts, ...powers];
     const plain = effects(1.27, 0, ' (justify left bottom)');
-    const { child } = sheet;
+    const { children = [] } = sheet;
     return `(kicad_sch (version 20231120) (generator "eeschema") (generator_version "8.0") ${id(key)} (paper "${sheet.paper}")
 ${titleBlock(title)}
 (lib_symbols
@@ -730,11 +730,11 @@ ${[
         ...(sheet.labels ?? []).map(([name, x, y]) => `(label "${name}" (at ${onSheet(x, y)} 0) (fields_autoplaced yes) ${plain} ${next()})`),
         ...(sheet.outputs ?? []).map(([name, x, y]) => `(hierarchical_label "${name}" (shape output) (at ${onSheet(x, y)} 0) (fields_autoplaced yes) ${effects(1.27, 0, ' (justify left)')} ${next()})`),
         ...parts.map(symbol),
-        ...(child ? [`(sheet (at ${onSheet(child.x, child.y)}) (size ${onSheet(child.width, child.height)}) (fields_autoplaced yes) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) ${id(`sheet/${child.name}`)}
+        ...children.map((child, k) => `(sheet (at ${onSheet(child.x, child.y)}) (size ${onSheet(child.width, child.height)}) (fields_autoplaced yes) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0)) ${id(`sheet/${child.name}`)}
     (property "Sheetname" "${child.name}" (at ${onSheet(child.x, child.y - 0.6)} 0) ${plain})
     (property "Sheetfile" "${child.file}" (at ${onSheet(child.x, child.y + child.height + 0.5)} 0) ${effects(1.27, 0, ' (justify left top)')})
-    (pin "${child.pin[0]}" output (at ${onSheet(child.pin[1], child.pin[2])} 0) ${effects(1.27, 0, ' (justify right)')} ${next()})
-    (instances (project ${str(project)} (path "${path}" (page "2")))))`] : []),
+    ${child.pin ? `(pin "${child.pin[0]}" output (at ${onSheet(child.pin[1], child.pin[2])} 0) ${effects(1.27, 0, ' (justify right)')} ${next()})` : ''}
+    (instances (project ${str(project)} (path "${path}" (page "${k + 2}")))))`),
     ].join('\n')}
 ${root ? '(sheet_instances (path "/" (page "1")))\n' : ''})
 `;
@@ -760,6 +760,25 @@ export function kicadProject() {
 
 export function oneSheet() {
     return kicadSheet(SMALL, { project: 'one', title: 'One LED', key: 'one', path: `/${uuid('one')}` });
+}
+
+// A schematic several sheets deep: each of these names a sheet with the ones on it.
+// The outputs are one file, used three times.
+const DEEP = {
+    Power: { 'USB input': {}, Regulators: { Digital: {}, Analogue: {} } },
+    Controller: {},
+    Outputs: { 'Output 1': {}, 'Output 2': {}, 'Output 3': {} },
+};
+export function deepSchematic() {
+    const files = { 'mixer.kicad_pro': '{}\n' };
+    const fileOf = (name) => `${name.replace(/ \d$/, '').toLowerCase().replaceAll(' ', '-')}.kicad_sch`;
+    const add = (name, under, path, root) => {
+        const children = Object.keys(under).map((child, k) => ({ name: child, file: fileOf(child), x: 20 + 40 * (k % 4), y: 70 + 26 * Math.floor(k / 4), width: 30, height: 16 }));
+        files[fileOf(name)] = kicadSheet({ ...SMALL, children }, { project: 'mixer', title: name, key: `deep/${name}`, path, root });
+        for (const [child, more] of Object.entries(under)) add(child, more, `${path}/${uuid(`sheet/${child}`)}`, false);
+    };
+    add('Mixer', DEEP, `/${uuid('deep/Mixer')}`, true);
+    return files;
 }
 
 // The same small circuit as KiCad 5 wrote it, in thousandths of an inch.

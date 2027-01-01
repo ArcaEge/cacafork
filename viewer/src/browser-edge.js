@@ -1,23 +1,23 @@
 import { el } from './dom.js';
 
-// The right edge of the browser: dragged, or moved with the arrow keys, it sets
-// how wide the browser is, kept for next time. A double click puts it back.
-// viewer.css keeps the width within the view (.is-browser-sized), and the
+// The right edge of the browser, or of a board's lists: dragged, or moved with the
+// arrow keys, it sets how wide that is, kept for next time. A double click puts it
+// back. viewer.css keeps the width within the view (.is-browser-sized), and the
 // toolbar clear of it.
 
-const KEY = 'caca-browser-width';
 const STEP = 24;
 // Under this it would be hard to find again.
 const LEAST = 120;
 
-// `stage` holds the browser, `pane`. Gives what stops it.
-export function browserEdge(stage, pane, { ResizeObserver = globalThis.ResizeObserver } = {}) {
+// `stage` holds the browser, `pane`, or several that take turns and are as wide as
+// each other. `key` is where the width is kept. Gives what stops it.
+export function browserEdge(stage, pane, { key = 'caca-browser-width', label = 'Width of the browser', ResizeObserver = globalThis.ResizeObserver } = {}) {
     const edge = el('div', 'cad-browser-edge');
     edge.tabIndex = 0;
     edge.title = 'Drag to resize. Double-click to reset.';
     edge.setAttribute('role', 'separator');
     edge.setAttribute('aria-orientation', 'vertical');
-    edge.setAttribute('aria-label', 'Width of the browser');
+    edge.setAttribute('aria-label', label);
     edge.setAttribute('aria-valuemin', String(LEAST));
     pane.after(edge);
 
@@ -31,13 +31,16 @@ export function browserEdge(stage, pane, { ResizeObserver = globalThis.ResizeObs
     };
     const keep = () => {
         try {
-            if (wanted) localStorage.setItem(KEY, String(wanted));
-            else localStorage.removeItem(KEY);
+            if (wanted) localStorage.setItem(key, String(wanted));
+            else localStorage.removeItem(key);
         } catch { /* kept until the viewer closes */ }
     };
-    let saved = 0;
-    try { saved = Number(localStorage.getItem(KEY)); } catch { /* storage is off */ }
-    set(saved > 0 && saved < 10_000 ? saved : 0);
+    // (Another in this stage may have set it already.)
+    if (!stage.classList.contains('is-browser-sized')) {
+        let saved = 0;
+        try { saved = Number(localStorage.getItem(key)); } catch { /* storage is off */ }
+        set(saved > 0 && saved < 10_000 ? saved : 0);
+    }
 
     // It isn't in the browser, which would scroll it away, so it follows it.
     const observer = new ResizeObserver(() => {

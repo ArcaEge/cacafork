@@ -152,7 +152,9 @@ A board is shown as KiCad's own editor shows it. Every layer shows, the inner on
 - **Inactive**: whether the other layers are drawn as they are, dimmed or hidden. Dimmed or hidden, they can't be clicked
 - **Selection filter**: what a click can pick. Only the kinds of things the board has are listed. A right click on one leaves only that one on. When a click finds nothing but what the filter keeps out, those boxes flash
 
-Where things overlap, a click picks the smallest. An interactive BOM shows one side at a time, as its own page does. The edge over its table sets how tall the table is.
+Where things overlap, a click picks the smallest. An interactive BOM shows one side at a time, as its own page does. The edge over its table sets how tall the table is. The right edge of the lists drags as the browser's does, with one width (`caca-board-side-width`) for the board, its 3D view and its schematic.
+
+A schematic's sheets are a tree, each under the one it is placed on. The arrow beside a sheet folds away what is under it, and going to a sheet inside opens it again.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 

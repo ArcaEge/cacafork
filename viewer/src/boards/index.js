@@ -1,4 +1,5 @@
 import { decorate, el, reicon, relabel, showText } from '../dom.js';
+import { browserEdge } from '../browser-edge.js';
 import { iconSet } from '../icons.js';
 import { boardPane } from './board.js';
 import { bomTable } from './bom.js';
@@ -140,6 +141,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
                 const pane = await make[name][1](place);
                 if (gone) return;
                 panes.set(name, pane);
+                signal.addEventListener('abort', browserEdge(stage, place.querySelector('.cad-board-side'), { key: 'caca-board-side-width', label: 'Width of the lists' }));
                 slot.append(...pane.tools);
                 if (pane.summary && !bom) onSummary([...panes.values()].map((one) => one.summary).filter(Boolean).join(' · '));
                 say('');

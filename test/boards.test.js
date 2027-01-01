@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { parse } from '@tracespace/parser';
+import { readGerberText } from '../boards/gerberText.js';
 import { fromSide } from '../viewer/src/boards/board.js';
 import { connect } from '../viewer/src/boards/connect.js';
 import { heightFor } from '../viewer/src/boards/edge.js';
@@ -98,6 +100,34 @@ describe('Gerber files', () => {
         // What is cleared off the right of it is gone from there.
         const cleared = await read('X0Y0D03*\n%LPC*%\nX600000Y0D03*');
         near(cleared.bounds.maxX - cleared.bounds.minX, 0.8, 0.05);
+        // Cut in two, and then cut again in the half that isn't first.
+        const twice = await read('X0Y0D02*\nX10000000Y0D01*\n%LPC*%\nX5000000Y0D03*\n%LPD*%\nX50000000Y0D03*\n%LPC*%\nX2000000Y0D03*\nX8000000Y0D03*');
+        assert.equal(twice.items[0].shape.rings.length, 4);
+    });
+
+    it('are read as tracespace reads them, but for what draws nothing', async () => {
+        const wanted = ({ filetype, children }) => ({ filetype, children: children.filter(({ type }) => type !== 'comment' && type !== 'unimplemented') });
+        const plain = (value) => JSON.parse(JSON.stringify(value, (key, one) => (key === 'position' ? undefined : one)));
+        const odd = '*\n%FSLAX24Y24*%\n%MOIN*%\n%AMBox*\n0 a box*\n$2=$1x2*\n21,1,$1,$2,0,0,0*\n4,1,3,0,0,1,0,1,$1,0,0,$2*%\n%ADD11Box,0.1*%\n%ADD012C,0.01X0.005*%\nG54D11*\nX0Y0D02*D03*\nG75*\nG12*\nG2X10Y10I5J5D1*\nX20Y-20*\nX+30\nD01*\n%LPC*%\nG36*\nG37*\nX5D2*\nT3*\nM02*\n';
+        for (const text of [...Object.values(gerbers()), odd]) assert.deepEqual(plain(wanted(readGerberText(text))), plain(wanted(parse(text))));
+    });
+
+    it('open quickly when they change polarity often, or have a pad with thousands of corners', async () => {
+        const around = (n, r) => Array.from({ length: n + 1 }, (_, k) => [r * Math.cos((k % n) / n * 2 * Math.PI), r * Math.sin((k % n) / n * 2 * Math.PI)]);
+        const at = ([x, y]) => `X${Math.round(x * 1e6)}Y${Math.round(y * 1e6)}`;
+        const head = '%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.9*%\n%ADD11C,0.6*%\n';
+        const pour = `G36*\n${around(2000, 40).map((point, k) => `${at(point)}D0${k ? 1 : 2}*\n`).join('')}G37*\n`;
+        const spots = Array.from({ length: 1500 }, (_, k) => at([(k % 50) - 25, Math.floor(k / 50) - 15]));
+        // (KiCad breaks the line after every 20 corners.)
+        const shape = around(3000, 2).map((point, k) => `${point.map((v) => v.toFixed(6)).join(',')},${k % 20 === 19 ? '\n' : ''}`).join('');
+        const before = performance.now();
+        const { board } = await readGerber([{ name: 'a.gtl', bytes: bytesOf(`${head}${pour}${spots.map((spot) => `%LPC*%\nD10*\n${spot}D03*\n%LPD*%\nD11*\n${spot}D03*\n`).join('')}M02*\n`) }]);
+        const { board: odd } = await readGerber([{ name: 'a.gtl', bytes: bytesOf(`${head}%AMFreePoly0*\n4,1,3000,${shape}$1*%\n%ADD12FreePoly0,0*%\nD12*\nX0Y0D03*\nM02*\n`) }]);
+        // (Going back to the start at every change, and for every corner, takes about 20 seconds, and this a tenth of one.)
+        assert.ok(performance.now() - before < 5000);
+        assert.equal(board.items.length, 1501);
+        assert.equal(board.items[0].shape.rings.length, 1501);
+        near(odd.bounds.maxX - odd.bounds.minX, 4);
     });
 });
 

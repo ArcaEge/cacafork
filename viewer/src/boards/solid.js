@@ -9,6 +9,7 @@ import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
 import { describe, plural, toggle } from './parts.js';
+import { roomFor } from './space.js';
 
 // The board as it would be made, in 3D, from FART (see boards/NOTICES.md): its two
 // faces painted from its layers, with each part's 3D model on it, or a box.
@@ -125,18 +126,24 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     }
     let moved = false;
     controls.addEventListener('start', () => { moved = true; });
+    let sized = '';
     const observer = new ResizeObserver(() => {
         const { clientWidth, clientHeight } = host;
-        if (!clientWidth || !clientHeight) return;
-        renderer.setSize(clientWidth, clientHeight, false);
+        if (!clientWidth || !clientHeight) { sized = ''; return; }
         // The board sits in the middle of what the list leaves.
-        const left = side.offsetWidth < clientWidth * 0.45 ? side.offsetWidth + 8 : 0;
+        const left = roomFor(side, clientWidth);
+        // (A list that only got longer changes nothing.)
+        const now = [clientWidth, clientHeight, left].join();
+        if (now === sized) return;
+        sized = now;
+        renderer.setSize(clientWidth, clientHeight, false);
         camera.aspect = (clientWidth - left) / clientHeight;
         camera.setViewOffset(clientWidth - left, clientHeight, -left, 0, clientWidth, clientHeight);
         camera.updateProjectionMatrix();
         if (moved) render(); else see(from);
     });
     observer.observe(host);
+    observer.observe(side);
 
     let down = null;
     renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; }, { signal });

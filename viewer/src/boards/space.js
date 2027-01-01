@@ -17,10 +17,15 @@ const PACE_FRAMES = 5;
 const PACE_GAP = 3000;
 const EASE = 180;
 
+/** How much of a view this wide to leave to the list at its side: none where little would be left. */
+export function roomFor({ offsetWidth }, whole) {
+    return offsetWidth && (offsetWidth < whole * 0.45 || whole - offsetWidth >= 360) ? offsetWidth + 8 : 0;
+}
+
 // `look()` says what there is to draw now: { surface, bounds, flipped, background,
-// draw(view) }. `left()` is how much of the left side something floats over, and
-// `click(x, y, view)` is given a point in the design.
-export function space(canvas, { look, left, click, signal }) {
+// draw(view) }. `side` is the list that floats over the left, and `click(x, y, view)`
+// is given a point in the design.
+export function space(canvas, { look, side, click, signal }) {
     let view = null;
     let frame = 0;
     let settle = 0;
@@ -30,6 +35,9 @@ export function space(canvas, { look, left, click, signal }) {
     // Still showing the whole design as fitted, so a resize fits it again rather
     // than keeping the old pan.
     let fitted = false;
+    // What the list had of it then.
+    let beside = 0;
+    const left = () => roomFor(side, canvas.clientWidth);
     let size = { width: 0, height: 0 };
     const pace = { ms: 0, worst: 0, left: 0, last: 0, frame: 0 };
     const overview = { stale: true, timer: 0 };
@@ -135,7 +143,8 @@ export function space(canvas, { look, left, click, signal }) {
     function fit(smooth = false) {
         const { surface, bounds, flipped } = look();
         if (!surface.width || !surface.height) return;
-        const target = fitView(bounds, surface.width, surface.height, flipped, 0.05, left());
+        beside = left();
+        const target = fitView(bounds, surface.width, surface.height, flipped, 0.05, beside);
         if (smooth) easeTo(target);
         else {
             cancelAnimationFrame(ease);
@@ -189,6 +198,18 @@ export function space(canvas, { look, left, click, signal }) {
         request();
     });
     observer.observe(canvas);
+    // The list dragged wider or narrower: what was fitted beside it still is.
+    const listObserver = new ResizeObserver(() => {
+        if (!view || !fitted || !canvas.clientWidth || left() === beside) return;
+        const { surface, bounds, flipped } = look();
+        cancelAnimationFrame(ease);
+        startGesture();
+        beside = left();
+        view = fitView(bounds, surface.width, surface.height, flipped, 0.05, beside);
+        fitted = true;
+        request(true);
+    });
+    listObserver.observe(side);
 
     // ---- the pointer ----
 
@@ -251,6 +272,7 @@ export function space(canvas, { look, left, click, signal }) {
 
     signal.addEventListener('abort', () => {
         observer.disconnect();
+        listObserver.disconnect();
         for (const one of [frame, ease, pace.frame]) cancelAnimationFrame(one);
         clearTimeout(settle);
         clearTimeout(overview.timer);
