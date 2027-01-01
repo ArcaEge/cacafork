@@ -2575,7 +2575,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 note.textContent = section.picking ? (section.said || 'Click a flat face, or a sketch or plane that is shown. Esc to cancel.')
                     : outside ? 'This is the outside of the design. Move the slider to cut into it.'
                         : nothing ? 'Everything is cut away here. Move the slider, or flip it.'
-                            : 'Cut faces are hatched. Measuring skips what is cut away.';
+                            : '';
+                note.hidden = !note.textContent;
             };
             slider.addEventListener('input', () => {
                 section.at = section.low + (section.high - section.low) * (Number(slider.value) / 1000);
