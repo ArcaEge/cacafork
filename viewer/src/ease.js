@@ -3,7 +3,7 @@
 // a slider, and they go on from there at the speed they have.
 
 // About how long it takes to get most of the way, in seconds.
-const TIME = 0.15;
+const TIME = 0.11;
 // How near is there.
 const CLOSE = 5e-4;
 

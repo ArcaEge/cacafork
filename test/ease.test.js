@@ -19,13 +19,13 @@ test('it gets there without a jump or going past, and says when it is', () => {
     assert.deepEqual(drawn[0], { at: [0, 5], last: false });
     assert.ok(easing.on);
     const frames = all();
-    assert.ok(frames > 20 && frames < 90, `${frames} frames`);
+    assert.ok(frames > 15 && frames < 70, `${frames} frames`);
     assert.deepEqual(drawn.at(-1), { at: [1, 2], last: true });
     assert.equal(easing.on, false);
     assert.equal(drawn.filter(({ last }) => last).length, 1);
     for (let k = 1; k < drawn.length; k++) {
         const step = drawn[k].at[0] - drawn[k - 1].at[0];
-        assert.ok(step >= 0 && step < 0.12, `a step of ${step}`);
+        assert.ok(step >= 0 && step < 0.16, `a step of ${step}`);
         assert.ok(drawn[k].at[0] <= 1);
     }
 });
@@ -39,7 +39,7 @@ test('somewhere else to go on the way is no jump either', () => {
     easing.go([99], [2], draw);
     frame();
     const next = drawn.at(-1).at[0] - drawn.at(-2).at[0];
-    assert.ok(next > 0 && Math.abs((drawn.at(-1).at[0] - drawn.at(-3).at[0]) - pace) < 0.06);
+    assert.ok(next > 0 && Math.abs((drawn.at(-1).at[0] - drawn.at(-3).at[0]) - pace) < 0.09);
     all();
     assert.deepEqual(drawn.at(-1), { at: [2], last: true });
 });
