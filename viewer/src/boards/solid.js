@@ -275,7 +275,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         tools,
         repaint: render,
         keys: [
-            { title: 'View', keys: { Home: ['Fit the view', view.fit] } },
+            { title: 'View', keys: { Home: ['Fit the view', view.fit], ...turning.keys } },
             { title: 'Parts', keys: { V: ['Hide or show the selected', toggleSelected], 'Ctrl+Z': ['Undo', past.undo], 'Ctrl+Shift+Z': ['Redo', past.redo], 'Ctrl+Y': ['Redo', past.redo] } },
         ],
         mouse: { Click: ['Select a part'], ...TURNING },

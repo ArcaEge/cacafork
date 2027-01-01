@@ -3,13 +3,14 @@
 // it can't name a key that does nothing.
 
 import { button, el } from './dom.js';
+import { isAsking, isTyping } from './keys.js';
 
 const isMac = () => /mac|iphone|ipad/i.test(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '');
 const ON_A_MAC = { Ctrl: 'Cmd', Alt: 'Option', Backspace: 'Delete' };
 const ARROWS = ['Up', 'Down', 'Left', 'Right'];
 // What is drawn for a key, and what a screen reader says for a sign it might skip.
 const DRAWN = { Up: '↑', Down: '↓', Left: '←', Right: '→' };
-const ALOUD = { Up: 'Up arrow', Down: 'Down arrow', Left: 'Left arrow', Right: 'Right arrow', '+': 'Plus', '-': 'Minus', '`': 'Backtick', '~': 'Tilde', '?': 'Question mark' };
+const ALOUD = { Up: 'Up arrow', Down: 'Down arrow', Left: 'Left arrow', Right: 'Right arrow', '+': 'Plus', '-': 'Minus', '`': 'Backtick', '~': 'Tilde', '?': 'Question mark', '/': 'Slash' };
 
 /**
  * The lines for a group's keys: { words, presses }, where each press is the keys that
@@ -50,7 +51,7 @@ function keycaps(presses) {
  * Puts the list in `stage`, closed. Gives `on`, whether it is open; toggle(); close(),
  * which says whether it was; and again(), for when `groups()` has others. `own` is a
  * button of the page's to open it with, which shows for as long as there is a list.
- * Without it there is one in `tools`. `signal` ends it all.
+ * Without it there is one in `tools`, if that is given. `signal` ends it all.
  */
 export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     const panel = el('div', 'cad-dialog cad-shortcuts');
@@ -74,7 +75,7 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     } else {
         opener.append(Object.assign(el('span', 'cad-icon'), { innerHTML: icon }));
         opener.setAttribute('aria-label', 'Keyboard shortcuts');
-        tools.append(opener);
+        tools?.append(opener);
     }
     opener.setAttribute('aria-keyshortcuts', '?');
     opener.setAttribute('aria-haspopup', 'dialog');
@@ -136,4 +137,23 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     panel.addEventListener('focusout', ({ relatedTarget: next }) => { if (next && !panel.contains(next) && !opener.contains(next)) close(); });
 
     return { get on() { return isOn(); }, toggle, close, again() { if (isOn()) fill(); } };
+}
+
+/**
+ * The list for a file that no viewer is for, such as text or a picture, so that ? and the
+ * page's button do the same there. It has `listKeys`, the keys around the file, which
+ * aren't done here. `isHere()` says whether the keys are for this part of the page.
+ */
+export function plainShortcuts({ stage, own, listKeys, isHere, signal }) {
+    const viewer = { title: 'Viewer', keys: { Esc: ['Close this list'], '?': ['Show or hide this list'] } };
+    const help = shortcuts({ stage, own, groups: () => [listKeys, viewer], signal });
+    document.addEventListener('keydown', (event) => {
+        if (isTyping(event.target)) return;
+        if (isAsking(event)) {
+            if (!help.on && !isHere()) return;
+            if (!event.repeat) help.toggle();
+        } else if (event.key !== 'Escape' || !help.close()) return;
+        event.preventDefault();
+        event.stopPropagation();
+    }, { capture: true, signal });
 }

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { placeOn } from './centre.js';
+import { nameOf } from './keys.js';
 import { isOver, leanOf, move, settle } from './spacemouse/view.js';
 
-// How the mouse and a finger turn a 3D view (see spacemouse/view.js for what a
+// How the mouse, a finger and the arrow keys turn a 3D view (see spacemouse/view.js for what a
 // view gives). three.js's OrbitControls still pans and zooms it, but stops
 // turning at the top and the bottom.
 //
@@ -25,6 +26,13 @@ const CLICK = 4;
 const WHEEL = Math.log(0.92) / Math.log(0.95);
 // How long a tilt takes to go, in milliseconds.
 const LEVEL = 250;
+
+// How fast an arrow key turns it, in radians a second, and how many times that with Shift.
+const SPEED = Math.PI / 2;
+const FASTER = 3;
+// Which way each takes the camera round the design, as the arrows at the view cube do:
+// Right shows more of its right side. (So the design goes the other way, in orbit()'s x and y.)
+const WAYS = { Up: [0, 1], Down: [0, -1], Left: [1, 0], Right: [-1, 0] };
 
 const [X, Z] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
 
@@ -84,6 +92,10 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     // What it turns about, where that isn't the target.
     let centre = null;
     let altUsed = false;
+    // The arrow keys that are held, and whether Shift is with them.
+    const held = new Set();
+    let [steering, fast] = [0, false];
+    let canTurn = () => true;
 
     // Calls step(time since it began, time since the last) on each frame.
     const run = (step) => {
@@ -98,7 +110,8 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         page.requestAnimationFrame(frame);
     };
     const stop = () => {
-        levelling = gliding = going = 0;
+        levelling = gliding = going = steering = 0;
+        held.clear();
         rest = centre = null;
     };
 
@@ -214,10 +227,45 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         };
     }
 
+    // Turns it for as long as that arrow is held, and two of them slantwise. False where
+    // something else has the view.
+    function steer(name, shift) {
+        if (!canTurn()) return false;
+        fast = shift;
+        if (held.has(name)) return true;
+        if (!held.size) {
+            view.begin();
+            aim(null);
+            const over = isOver(view);
+            straighten();
+            const id = steering = ++ids;
+            run((_, since) => {
+                if (id !== steering) return false;
+                // (A page that was busy for a while doesn't make up for it.)
+                const by = (SPEED * (fast ? FASTER : 1) * Math.min(since, 50)) / 1000;
+                const [x, y] = [...held].reduce(([a, b], one) => [a + WAYS[one][0], b + WAYS[one][1]], [0, 0]);
+                if (!x && !y) return true;
+                about(() => orbit(view, x * by, y * by, over));
+                view.redraw();
+                return true;
+            });
+        }
+        held.add(name);
+        return true;
+    }
+    function letGoOf(names) {
+        for (const name of names) held.delete(name);
+        if (!held.size) steering = 0;
+    }
+    // What the arrows do, for the keys of the view (keys.js).
+    const keys = Object.fromEntries([['', 'Turn the view'], ['Shift+', 'Turn it faster']].flatMap(([shift, words]) => Object.keys(WAYS)
+        .map((name) => [`${shift}${name}`, [words, () => steer(name, Boolean(shift))]])));
+
     // Turns it by drags on `canvas`: with the main button or one finger, where
     // `controls` do nothing else with it.
     function listen(canvas, controls, signal) {
         controls.enableRotate = false;
+        canTurn = () => controls.enabled;
         // (That alone has them trip over a finger left from two.)
         controls.touches.ONE = null;
         // The same number would have two fingers zoom further than they move, on
@@ -226,31 +274,31 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         canvas.addEventListener('wheel', (event) => { controls.zoomSpeed = event.ctrlKey ? 1 : WHEEL; }, { signal, capture: true, passive: true });
         canvas.addEventListener('pointerdown', () => { controls.zoomSpeed = 1; }, { signal, capture: true });
         const fingers = new Map();
-        let held = null;
-        const hold = (id, x, y) => { held = { id, x, y, drag: grab(view.centre && placeOn(canvas, { clientX: x, clientY: y })) }; };
+        let drag = null;
+        const hold = (id, x, y) => { drag = { id, x, y, turn: grab(view.centre && placeOn(canvas, { clientX: x, clientY: y })) }; };
         canvas.addEventListener('pointerdown', (event) => {
             if (!controls.enabled) return;
             if (event.altKey) altUsed = true;
             if (event.pointerType === 'touch') {
                 fingers.set(event.pointerId, [event.clientX, event.clientY]);
-                if (fingers.size > 1) { held = null; return; }
+                if (fingers.size > 1) { drag = null; return; }
             } else if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
             hold(event.pointerId, event.clientX, event.clientY);
             canvas.setPointerCapture(event.pointerId);
         }, { signal });
         canvas.addEventListener('pointermove', (event) => {
             if (fingers.has(event.pointerId)) fingers.set(event.pointerId, [event.clientX, event.clientY]);
-            if (held?.id !== event.pointerId) return;
+            if (drag?.id !== event.pointerId) return;
             // Something else has it: the arrows that move a part.
-            if (!controls.enabled) { held = null; return; }
-            const [dx, dy] = [event.clientX - held.x, event.clientY - held.y];
-            [held.x, held.y] = [event.clientX, event.clientY];
+            if (!controls.enabled) { drag = null; return; }
+            const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
+            [drag.x, drag.y] = [event.clientX, event.clientY];
             // A whole turn from the top of the view to the bottom.
-            held.drag(dx, dy, (2 * Math.PI) / canvas.clientHeight, event.altKey);
+            drag.turn(dx, dy, (2 * Math.PI) / canvas.clientHeight, event.altKey);
         }, { signal });
         const letGo = (event) => {
             fingers.delete(event.pointerId);
-            if (held?.id === event.pointerId) held = null;
+            if (drag?.id === event.pointerId) drag = null;
             // One finger of two lifted: the other goes on turning it.
             if (event.pointerType === 'touch' && fingers.size === 1) {
                 const [[id, [x, y]]] = fingers;
@@ -260,12 +308,23 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, letGo, { signal });
         // Alt on its own opens the browser's menu on Windows and some Linux
         // desktops, so one that turned something is kept from it.
-        page.addEventListener('keydown', (event) => { if (event.key === 'Alt' && held) event.preventDefault(); }, { signal });
+        page.addEventListener('keydown', (event) => { if (event.key === 'Alt' && drag) event.preventDefault(); }, { signal });
         page.addEventListener('keyup', (event) => {
             if (event.key !== 'Alt') return;
-            if (held || altUsed) event.preventDefault();
+            if (drag || altUsed) event.preventDefault();
             altUsed = false;
         }, { signal });
+        // (A Mac says nothing of a key that is let go while Cmd is held, and no page hears
+        // of one let go in another window.)
+        for (const type of ['keydown', 'keyup']) {
+            page.addEventListener(type, (event) => {
+                if (!held.size) return;
+                fast = event.shiftKey;
+                if (event.key === 'Meta') letGoOf([...held]);
+                else if (type === 'keyup') letGoOf([nameOf(event.key)]);
+            }, { signal, capture: true });
+        }
+        page.addEventListener('blur', () => letGoOf([...held]), { signal });
         signal?.addEventListener('abort', stop);
     }
 
@@ -291,5 +350,5 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         });
     }
 
-    return { grab, listen, lookFrom, stop };
+    return { grab, keys, listen, lookFrom, stop };
 }

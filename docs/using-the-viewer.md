@@ -75,6 +75,8 @@ It turns about its own up axis and the screen's horizontal, over the top and on 
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 
+The arrow keys take the view round the design for as long as they are held, the way the arrows at the view cube do: Right goes round to its right side. Two at once go slantwise, and Shift goes three times as fast. They stay with what moves by them when it has the keyboard: the timeline's marker, a slider, or a file in the list.
+
 All of this goes for circuit boards in 3D too. Some Linux desktops move the whole window when Alt is held and it is dragged: there, press Alt once the drag has begun.
 
 ### Playing the history
@@ -185,7 +187,7 @@ The left, the middle and the right button all drag the view, and the wheel zooms
 | F | full page. (In KiCad it flips things) | the same |
 | Esc | let go of what is selected or measured, then leave full page | the same |
 
-In 3D, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for, so a BOM has no M, and its Page Up, Page Down and V change sides.
+In 3D, the arrows turn the view, faster with Shift, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for, so a BOM has no M, and its Page Up, Page Down and V change sides.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 
@@ -203,7 +205,9 @@ A zip among the entries that unc didn't open with the rest is listed as a closed
 
 ? opens a list of the keys and mouse moves that work in the view that is open, and so does the keyboard button at the end of the toolbar, or your page's own (`shortcutsButton`). caca's own site has it in the bar at the top. ? again, Esc or a click beside it closes it, and what is selected stays so. Like the other keys it works while the pointer is over the viewer, and not while someone types in a field. It is on whichever key the keyboard has it, with Shift or AltGr. On a Mac the list has Cmd and Option for Ctrl and Alt.
 
-The list is made from the keys themselves (`viewer/src/keys.js` says how they are kept), so a new key is given its words where it is given what it does. Text, pictures, sound and video have no keys of the viewer's, and no list.
+Where files are listed with a search box (`keyFiles`), / goes to it from anywhere in the list or the file, and is in the list of shortcuts too.
+
+The list is made from the keys themselves (`viewer/src/keys.js` says how they are kept), so a new key is given its words where it is given what it does. Text, pictures, sound and video have no keys of the viewer's. Beside a list with a search box theirs has that one alone, and by themselves they have none.
 
 ## With no bundler
 

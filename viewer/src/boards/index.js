@@ -1,7 +1,7 @@
 import { decorate, el, reicon, relabel, showText } from '../dom.js';
 import { browserEdge } from '../browser-edge.js';
 import { iconSet } from '../icons.js';
-import { isAsking } from '../keys.js';
+import { isAsking, isTyping, movesBy } from '../keys.js';
 import { shortcuts } from '../shortcuts.js';
 import { boardPane } from './board.js';
 import { bomTable } from './bom.js';
@@ -16,10 +16,6 @@ import { sheetPane } from './sheet.js';
 // read in a worker (worker.js), and drawn here from the shapes boards/model.ts
 // describes.
 
-const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !/^(range|checkbox)$/.test(target.type)) || target.isContentEditable;
-
-// Whether what a key was pressed in moves by that key itself, as a slider, the edge of a list and the list of shortcuts do.
-const movesBy = (target, key) => /^(Arrow|Page|Home$|End$)/.test(key) && Boolean(target.closest?.('input[type="range"], [role="separator"], .cad-shortcuts'));
 
 // The reader, and one answer for each question put to it.
 function reader() {
@@ -48,7 +44,7 @@ function reader() {
 // `view` which of a project's two halves to show first. `models` is for the parts'
 // 3D models: the page's `partModels`, and `find(path)`, which gives one's entry. The other options are
 // viewer.js's. Returns { destroy() }.
-export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, shortcutsButton, starting = 'Downloading…', models, onSummary = () => {} }) {
+export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, shortcutsButton, listKeys = null, starting = 'Downloading…', models, onSummary = () => {} }) {
     const icons = iconSet(given);
     const stop = new AbortController();
     const { signal } = stop;
@@ -118,6 +114,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
                     '?': ['Show or hide this list'],
                 },
             },
+            ...(listKeys ? [listKeys] : []),
             ...(pane ? [{ title: 'Mouse', keys: pane.mouse }] : []),
         ];
     };

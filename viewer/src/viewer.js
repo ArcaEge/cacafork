@@ -13,7 +13,7 @@ import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
-import { doing, isAsking, keyOf, nameOf } from './keys.js';
+import { doing, isAsking, keyOf, movesBy, nameOf } from './keys.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
@@ -63,7 +63,7 @@ const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) &
 
 // Puts a viewer in `host`, an empty element. docs/using-the-viewer.md lists
 // the options. Returns { destroy() }, which takes it down again.
-export function mount(host, { open, app = FUSION, icons: given, fullPage = true, shortcutsButton, starting = 'Downloading…', onSummary = () => {} }) {
+export function mount(host, { open, app = FUSION, icons: given, fullPage = true, shortcutsButton, listKeys = null, starting = 'Downloading…', onSummary = () => {} }) {
     if (mounted.has(host)) return null;
     mounted.add(host);
     const icons = iconSet(given);
@@ -148,18 +148,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             '?': ['Show or hide this list'],
         },
     };
-    const help = shortcuts({ stage, tools: fullButton.parentElement, icon: icons.tools.keyboard, own: shortcutsButton, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, ...others.mouse].filter(Boolean) });
+    const help = shortcuts({ stage, tools: fullButton.parentElement, icon: icons.tools.keyboard, own: shortcutsButton, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, listKeys, ...others.mouse].filter(Boolean) });
     document.addEventListener('keydown', (event) => {
         if (isTyping(event.target)) return;
         if (isAsking(event)) {
             if (!help.on && !viewerKeys()) return;
             if (!event.repeat) help.toggle();
         } else {
-            if (event.altKey || !viewerKeys()) return;
+            if (event.altKey || movesBy(event.target, event.key) || !viewerKeys()) return;
             const ctrl = event.metaKey || event.ctrlKey;
-            if (event.repeat && !ctrl) return;
+            const isArrow = event.key.startsWith('Arrow');
+            if (event.repeat && !ctrl && !isArrow) return;
             // (Shift makes no difference to a letter alone.)
-            const does = doing([...designKeys, viewerGroup], ctrl ? keyOf(event) : event.key.toUpperCase());
+            const does = doing([...designKeys, viewerGroup], ctrl || isArrow ? keyOf(event) : event.key.toUpperCase());
             // (One with nothing to do just then leaves the press to the page.)
             if (!does || does() === false) return;
         }
@@ -2987,6 +2988,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         const undo = () => { if (!gizmo.dragging) past.undo(); };
         const redo = () => { if (!gizmo.dragging) past.redo(); };
         designKeys = [
+            { title: 'View', keys: turning.keys },
             {
                 title: 'Inspect',
                 keys: {

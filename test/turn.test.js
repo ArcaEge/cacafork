@@ -298,3 +298,55 @@ test('stops with the viewer', () => {
     assert.equal(it.view.drawn, still);
     assert.equal(it.page.waiting, 0);
 });
+
+test('an arrow turns it for as long as it is held, faster with Shift', () => {
+    for (const [, up, at] of UPS) {
+        const it = setUp({ up, at });
+        const from = it.view.camera.position.clone();
+        const press = (name, type = 'keydown', shiftKey = false) => {
+            it.page.dispatchEvent(Object.assign(new Event(type), { key: `Arrow${name.replace('Shift+', '')}`, shiftKey }));
+            if (type === 'keydown') assert.equal(it.turning.keys[name][1](), true);
+        };
+        press('Right');
+        it.page.draw(25, 20);
+        press('Right');
+        const turned = it.view.camera.position.angleTo(from);
+        near(turned, Math.PI / 4, 1e-6);
+        // Round to the right, so that the right side of the design shows.
+        const right = new THREE.Vector3(1, 0, 0);
+        assert.ok(it.view.camera.position.dot(right) > 1);
+        press('Right', 'keyup');
+        it.page.draw(5, 20);
+        near(it.view.camera.position.angleTo(from), turned);
+        assert.equal(it.page.waiting, 0);
+
+        it.view.camera.position.copy(from);
+        it.view.camera.lookAt(0, 0, 0);
+        press('Shift+Up', 'keydown', true);
+        it.page.draw(10, 20);
+        near(it.view.camera.position.angleTo(from), (3 * Math.PI) / 10, 1e-6);
+        assert.ok(it.view.camera.position.dot(it.view.up) > 1);
+        // Shift let go of: on at the other speed.
+        it.page.dispatchEvent(Object.assign(new Event('keyup'), { key: 'Shift', shiftKey: false }));
+        it.page.draw(10, 20);
+        near(it.view.camera.position.angleTo(from), (4 * Math.PI) / 10, 1e-6);
+        it.page.dispatchEvent(new Event('blur'));
+        it.page.draw(2);
+        assert.equal(it.page.waiting, 0);
+    }
+});
+
+test('the arrows leave a view alone that something else has, and a drag takes over from them', () => {
+    const it = setUp();
+    it.controls.enabled = false;
+    assert.equal(it.turning.keys.Left[1](), false);
+    it.controls.enabled = true;
+    it.turning.keys.Left[1]();
+    it.turning.keys.Down[1]();
+    it.page.draw(10);
+    assert.ok(it.view.camera.position.x < -0.5 && it.view.camera.position.y < -0.5);
+    it.down();
+    it.by(pixels(0.1), 0, {}, 5);
+    it.page.draw(50);
+    assert.equal(it.page.waiting, 0);
+});

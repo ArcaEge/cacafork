@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doing, isAsking, keyOf, nameOf } from '../viewer/src/keys.js';
+import { doing, isAsking, isSearching, keyOf, movesBy, nameOf } from '../viewer/src/keys.js';
 import { linesOf } from '../viewer/src/shortcuts.js';
 
 const pressed = (key, more = {}) => ({ key, ...more });
@@ -53,4 +53,19 @@ test('a Mac has Cmd and Option', () => {
     assert.deepEqual(linesOf(keys, false).map(({ presses }) => presses[0].join('+')), Object.keys(keys));
     // (And there Cmd is pressed for what is kept as Ctrl.)
     assert.equal(keyOf(pressed('z', { metaKey: true, shiftKey: true })), 'Ctrl+Shift+Z');
+});
+
+test('a / is for searching on any keyboard, and not with Ctrl, Cmd or Alt', () => {
+    for (const more of [{}, { shiftKey: true, code: 'Digit7' }, { ctrlKey: true, altKey: true, getModifierState: graph }]) assert.ok(isSearching(pressed('/', more)));
+    for (const one of [pressed('/', { ctrlKey: true }), pressed('/', { metaKey: true }), pressed('/', { altKey: true }), pressed('?', { shiftKey: true })]) assert.equal(isSearching(one), false);
+});
+
+test('the arrows stay with what moves by them', () => {
+    const inside = (given) => ({ closest: (list) => list.includes(given) });
+    assert.equal(movesBy(inside('.cad-marker'), 'ArrowLeft'), true);
+    assert.equal(movesBy(inside('.cad-files-pane'), 'ArrowDown'), true);
+    assert.equal(movesBy(inside('.cad-files-pane'), 'Home'), false);
+    assert.equal(movesBy(inside('.cad-marker'), 's'), false);
+    assert.equal(movesBy(inside('.cad-stage'), 'ArrowLeft'), false);
+    assert.equal(movesBy({}, 'ArrowLeft'), false);
 });
