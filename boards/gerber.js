@@ -469,7 +469,10 @@ export function readGerbers(files, title) {
             layers.push(target);
             byName.set(target.name, index);
         }
+        const first = items.length;
         addTree(tree, scale, index, items);
+        // (A filled outline is a pour on copper, and only a drawing on any other layer.)
+        if (target.kind !== 'copper') for (let k = first; k < items.length; k++) if (items[k].kind === 'zone') items[k].kind = 'graphic';
     }
 
     const bounds = emptyBounds();

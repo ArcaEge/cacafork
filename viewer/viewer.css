@@ -1260,6 +1260,29 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-bom .cad-board-search { font-size: 17.6px; }
 }
 
+/* Under the lists: how the layers are drawn, and the selection filter. */
+/* (Short of room, the lists give way first, and keep a few rows.) */
+.cad-root .cad-board-tabbed:has(~ .cad-board-filter) { flex: 0 1000 auto; min-height: calc(92 * var(--px)); }
+.cad-root .cad-board-looks {
+    flex: none;
+    padding: calc(5 * var(--px)) calc(8 * var(--px));
+    border-top: 1px solid var(--cad-line-soft);
+}
+.cad-root .cad-board-look { display: grid; grid-template-columns: calc(56 * var(--px)) minmax(0, 1fr); align-items: center; min-height: calc(24 * var(--px)); color: var(--cad-ink-2); }
+.cad-root .cad-board-look .cad-slider { margin: 0; }
+.cad-root .cad-board-look .cad-slider:disabled { opacity: 0.45; }
+.cad-root .cad-board-look .cad-board-pair { display: flex; }
+.cad-root .cad-board-look .cad-tool { flex: 1; justify-content: center; padding: calc(2 * var(--px)) calc(4 * var(--px)); font-size: calc(11.5 * var(--px)); }
+.cad-root .cad-board-filter { flex: 0 1 auto; min-height: calc(24 * var(--px)); overflow-y: auto; border-top: 1px solid var(--cad-line-soft); }
+.cad-root .cad-board-checks { display: grid; grid-template-columns: 1fr 1fr; padding: calc(4 * var(--px)) calc(6 * var(--px)); }
+.cad-root .cad-board-check { display: flex; align-items: center; gap: calc(5 * var(--px)); min-height: calc(20 * var(--px)); padding: 0 calc(2 * var(--px)); border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.cad-root .cad-board-check:hover { background: var(--cad-hover); }
+.cad-root .cad-board-check input { flex: none; width: calc(13 * var(--px)); height: calc(13 * var(--px)); margin: 0; accent-color: var(--cad-pick-line); cursor: pointer; }
+.cad-root .cad-board-check span { overflow: hidden; text-overflow: ellipsis; }
+/* What kept a click from picking anything. */
+.cad-root .cad-board-check.is-flashing { animation: cad-board-flash 300ms ease-in-out 3; }
+@keyframes cad-board-flash { 50% { background: var(--cad-pick); box-shadow: inset 0 0 0 1px var(--cad-pick-line); } }
+
 /* A row that is a button from end to end, or a part of one that is. */
 .cad-root button.cad-board-row {
     width: 100%;

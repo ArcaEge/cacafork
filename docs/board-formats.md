@@ -10,6 +10,10 @@ The board reader is in `boards/`. Most of it comes from Hack Club's FART, which 
 
 - **Sheets.** A schematic names the sheets under it in a property, `Sheetfile` or, in older files, `Sheet file`. The path is from the file it is in.
 - **Files inside.** A board can hold 3D models and others in `embedded_files`, as base64 of Zstandard data between two bars. They can be most of the file, so they are taken out before the rest is read.
+- **Rule areas** are zones with a `keepout`, which says what isn't allowed in them. They have no fill, so caca draws their outline and hatching. One in a footprint is in the board's coordinates, not the footprint's.
+- **Teardrops** are zones too, with `(attr (teardrop …))`. They are drawn as copper, and a click goes to what is under them.
+- **Locked** things have `locked`, or are in a group that has it, or in a group in such a group.
+- **Yes and no** can be written `yes`, `(locked yes)` or a bare `locked`, by version.
 - **An empty board** beside a schematic is what KiCad makes with a new project, and isn't shown.
 
 ### 3D models

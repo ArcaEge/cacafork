@@ -272,6 +272,10 @@ export const P = {
                 if (Array.isArray(e) && e.length == 1) {
                     e = e[0]!;
                 }
+                // And "(atom no)", as KiCad 8 and later can write it, as off.
+                if (typefn === T.boolean && Array.isArray(e)) {
+                    e = e[1] as ListOrAtom;
+                }
                 return typefn(obj, name, e);
             },
         };

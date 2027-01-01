@@ -338,6 +338,7 @@ export class Zone implements HasUniqueID {
     min_thickness: number;
     filled_areas_thickness: boolean;
     keepout: ZoneKeepout;
+    attr?: { teardrop?: unknown };
     fill: ZoneFill;
     polygons: Poly[];
     filled_polygons: FilledPolygon[];
@@ -376,6 +377,7 @@ export class Zone implements HasUniqueID {
                 P.pair("min_thickness", T.number),
                 P.pair("filled_areas_thickness", T.boolean),
                 P.item("keepout", ZoneKeepout),
+                P.object("attr", {}, P.expr("teardrop")),
                 P.item("fill", ZoneFill),
                 P.collection("polygons", "polygon", T.item(Poly)),
                 P.collection(

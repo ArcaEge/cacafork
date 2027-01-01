@@ -16,8 +16,19 @@ const VARIABLES = {
     topPaste: ['--cad-board-top-paste', '#b8b0b0'],
     bottomPaste: ['--cad-board-bottom-paste', '#a8b0b8'],
     outline: ['--cad-board-outline', '#ffcc00'],
-    // Every other layer: fabrication notes, courtyards, drawings.
+    // Every other layer. Those with a colour of their own take this one where a theme
+    // gives it and not theirs.
     drawing: ['--cad-board-drawing', '#9a9a9a'],
+    topFab: ['--cad-board-top-fab', 'var(--cad-board-drawing, #afafaf)'],
+    bottomFab: ['--cad-board-bottom-fab', 'var(--cad-board-drawing, #585d84)'],
+    topCourtyard: ['--cad-board-top-courtyard', 'var(--cad-board-drawing, #ff26e2)'],
+    bottomCourtyard: ['--cad-board-bottom-courtyard', 'var(--cad-board-drawing, #26e9ff)'],
+    topAdhesive: ['--cad-board-top-adhesive', 'var(--cad-board-drawing, #840084)'],
+    bottomAdhesive: ['--cad-board-bottom-adhesive', 'var(--cad-board-drawing, #000084)'],
+    comments: ['--cad-board-comments', 'var(--cad-board-drawing, #5994dc)'],
+    eco1: ['--cad-board-eco-1', 'var(--cad-board-drawing, #b4dbd2)'],
+    eco2: ['--cad-board-eco-2', 'var(--cad-board-drawing, #d8c852)'],
+    margin: ['--cad-board-margin', 'var(--cad-board-drawing, #ff26e2)'],
     // What is selected on a board, and the measuring line.
     picked: ['--cad-board-picked', '#ffffff'],
     measured: ['--cad-board-measured', '#ffcc00'],
@@ -66,21 +77,32 @@ export function coloursOf(element, changed, signal) {
     return colours;
 }
 
-// How a layer is drawn: the name of its colour, and how solid it is.
+// How a layer is drawn: the name of its colour, and how solid it is, as KiCad has them. A solid one is also quicker:
+// one that isn't is drawn on a canvas of its own first.
 const NAMED = {
-    'F.Cu': ['top', 0.9],
-    'B.Cu': ['bottom', 0.9],
+    'F.Cu': ['top', 1],
+    'B.Cu': ['bottom', 1],
     'F.Mask': ['topMask', 0.4],
     'B.Mask': ['bottomMask', 0.4],
-    'F.Paste': ['topPaste', 0.9],
-    'B.Paste': ['bottomPaste', 0.9],
-    'F.SilkS': ['topSilk', 0.95],
-    'B.SilkS': ['bottomSilk', 0.95],
+    'F.Paste': ['topPaste', 1],
+    'B.Paste': ['bottomPaste', 1],
+    'F.SilkS': ['topSilk', 1],
+    'B.SilkS': ['bottomSilk', 1],
     'Edge.Cuts': ['outline', 1],
+    'F.Fab': ['topFab', 1],
+    'B.Fab': ['bottomFab', 1],
+    'F.CrtYd': ['topCourtyard', 1],
+    'B.CrtYd': ['bottomCourtyard', 1],
+    'F.Adhes': ['topAdhesive', 1],
+    'B.Adhes': ['bottomAdhesive', 1],
+    'Cmts.User': ['comments', 1],
+    'Eco1.User': ['eco1', 1],
+    'Eco2.User': ['eco2', 1],
+    'Margin': ['margin', 1],
 };
 export function layerColour(layer, colours) {
     const inner = /^In(\d+)\.Cu$/.exec(layer.name);
-    const [name, alpha] = inner ? [`inner${(Number(inner[1]) - 1) % INNER.length}`, 0.9] : NAMED[layer.name] ?? ['drawing', 1];
+    const [name, alpha] = inner ? [`inner${(Number(inner[1]) - 1) % INNER.length}`, 1] : NAMED[layer.name] ?? ['drawing', 1];
     return { colour: colours[name], alpha };
 }
 

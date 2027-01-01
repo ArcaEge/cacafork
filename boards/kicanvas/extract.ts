@@ -38,6 +38,7 @@ import type {
     LayerKind,
     Part,
     PartModel,
+    RuleArea,
     SchShape,
     SchSymbol,
     Schematic,
@@ -45,6 +46,7 @@ import type {
     Sheet,
     SheetLink,
     Side,
+    Thing,
 } from "../model";
 
 type Recorded = { shape: Shape; color: Color; fill: boolean };
@@ -262,6 +264,30 @@ function footprintProps(fp: board_items.Footprint): [string, string][] {
     return props;
 }
 
+// What is locked by the groups it is in, by id.
+function lockedByGroup(groups: board_items.Group[]) {
+    const byId = new Map(groups.map((group) => [group.unique_id, group]));
+    const locked = new Set<string>();
+    const lock = (group: board_items.Group) => {
+        for (const id of group.members ?? []) {
+            if (locked.has(id)) continue;
+            locked.add(id);
+            const inner = byId.get(id);
+            if (inner) lock(inner);
+        }
+    };
+    for (const group of groups) if (group.locked) lock(group);
+    return locked;
+}
+
+const BARRED = {
+    tracks: "tracks",
+    vias: "vias",
+    pads: "pads",
+    copperpour: "copper",
+    footprints: "footprints",
+} as const;
+
 function readBoard(pcb: KicadPCB, title: string): Board {
     const gfx = new Recorder();
     const layerSet = new BoardLayerSet(pcb, theme.board);
@@ -272,6 +298,8 @@ function readBoard(pcb: KicadPCB, title: string): Board {
     const items: Item[] = [];
     const holes: Hole[] = [];
     const parts: Part[] = [];
+    const things: Thing[] = [];
+    const rules: RuleArea[] = [];
     const partIndex = new Map<board_items.Footprint, number>();
     const nets: string[] = [];
     const netByName = new Map<string, number>();
@@ -309,6 +337,27 @@ function readBoard(pcb: KicadPCB, title: string): Board {
         return index;
     };
 
+    const byGroup = lockedByGroup(pcb.groups);
+    const isLocked = (item: { locked?: boolean; unique_id?: string }) =>
+        item.locked === true || byGroup.has(item.unique_id ?? "");
+
+    const thingIndex = new Map<object, number>();
+    const thingOf = (item: {
+        locked?: boolean;
+        unique_id?: string;
+        shown_text?: string;
+    }) => {
+        let index = thingIndex.get(item);
+        if (index !== undefined) return index;
+        index = things.length;
+        const thing: Thing = {};
+        if (isLocked(item)) thing.locked = true;
+        if (item.shown_text) thing.text = item.shown_text;
+        things.push(thing);
+        thingIndex.set(item, index);
+        return index;
+    };
+
     for (const fp of pcb.footprints) {
         partIndex.set(fp, parts.length);
         const bbox = fp.bbox;
@@ -317,6 +366,7 @@ function readBoard(pcb: KicadPCB, title: string): Board {
             value: fp.value || undefined,
             footprint: fp.library_link || undefined,
             side: fp.layer === "B.Cu" ? "bottom" : "top",
+            ...(isLocked(fp) && { locked: true }),
             x: fp.at.position.x,
             y: fp.at.position.y,
             rotation: fp.at.rotation ?? 0,
@@ -346,15 +396,56 @@ function readBoard(pcb: KicadPCB, title: string): Board {
     // Physical layers in board order, so copper is listed even when empty.
     for (const l of pcb.layers) layerFor(l.canonical_name);
 
+    // KiCanvas passes over rule areas, as they have no fill. (A footprint's are placed on the board too, not on the
+    // footprint.)
+    const addRule = (zone: board_items.Zone, part?: number) => {
+        const names = (zone.layers ?? [zone.layer]).flatMap((name) => {
+            const [side, kind] = [name.split(".")[0], name.slice(name.indexOf("."))];
+            if (side === "F&B") return [`F${kind}`, `B${kind}`];
+            if (side !== "*") return [name];
+            return pcb.layers
+                .map((l) => l.canonical_name)
+                .filter((one) => name === "*" || one.endsWith(kind));
+        });
+        const rings = (zone.polygons ?? [])
+            .map((polygon) => flat(polygon.polyline))
+            .filter((ring) => ring.length >= 6);
+        const on = [...new Set(names.map(layerFor))].filter((k) => k >= 0);
+        if (!rings.length || !on.length) return;
+        const keepout = zone.keepout;
+        const rule: RuleArea = {
+            layers: on,
+            rings,
+            hatch: zone.hatch?.style ?? "edge",
+            pitch: zone.hatch?.pitch || 0.5,
+            bars: (Object.keys(BARRED) as (keyof typeof BARRED)[])
+                .filter((key) => keepout[key] === "not_allowed")
+                .map((key) => BARRED[key]),
+        };
+        if (zone.name) rule.name = zone.name;
+        if (part !== undefined) rule.part = part;
+        if (isLocked(zone)) rule.locked = true;
+        rules.push(rule);
+    };
+    for (const zone of pcb.zones) if (zone.keepout) addRule(zone);
+    for (const fp of pcb.footprints)
+        for (const zone of fp.zones)
+            if (zone.keepout) addRule(zone, partIndex.get(fp));
+
     const context = () => {
         let part: number | undefined;
         let pad: board_items.Pad | undefined;
         let net: unknown;
         let kind: ItemKind = "graphic";
+        // The outermost but for the footprint is what it is a piece of: a pad's own shapes are the pad's.
+        let whole: object | undefined;
         for (const item of painter.stack) {
-            if (item instanceof board_items.Footprint)
+            if (item instanceof board_items.Footprint) {
                 part = partIndex.get(item);
-            else if (item instanceof board_items.Pad) {
+                continue;
+            }
+            whole ??= item as object;
+            if (item instanceof board_items.Pad) {
                 pad = item;
                 kind = "pad";
                 net = item.net;
@@ -365,7 +456,7 @@ function readBoard(pcb: KicadPCB, title: string): Board {
                 kind = "track";
                 net = item.net;
             } else if (item instanceof board_items.Zone) {
-                kind = "zone";
+                kind = item.attr?.teardrop ? "teardrop" : "zone";
                 net = item.net_name || item.net;
             } else if (
                 item instanceof board_items.GrText ||
@@ -373,10 +464,15 @@ function readBoard(pcb: KicadPCB, title: string): Board {
                 item instanceof board_items.SymbolProperty
             ) {
                 kind = "text";
+            } else if (item instanceof board_items.Dimension) {
+                kind = "dimension";
             }
         }
+        // (A footprint's drawings are picked as the footprint.)
+        const own = whole && (part === undefined || kind !== "graphic");
         return {
             part,
+            thing: own ? thingOf(whole!) : undefined,
             pad,
             kind,
             net: net === 0 ? undefined : netOf(net),
@@ -411,6 +507,7 @@ function readBoard(pcb: KicadPCB, title: string): Board {
             if (ctx.part !== undefined) hole.part = ctx.part;
             if (ctx.pad) hole.pad = ctx.pad.number;
             if (ctx.net !== undefined) hole.net = ctx.net;
+            if (ctx.thing !== undefined) hole.thing = ctx.thing;
             holes.push(hole);
             growShape(bounds, shape);
             return;
@@ -431,6 +528,7 @@ function readBoard(pcb: KicadPCB, title: string): Board {
         if (ctx.net !== undefined) item.net = ctx.net;
         if (ctx.part !== undefined) item.part = ctx.part;
         if (ctx.pad) item.pad = ctx.pad.number;
+        if (ctx.thing !== undefined) item.thing = ctx.thing;
         items.push(item);
         if (layers[layer]!.kind === "edge" || layers[layer]!.kind === "copper")
             growShape(bounds, shape);
@@ -447,7 +545,10 @@ function readBoard(pcb: KicadPCB, title: string): Board {
         const joined =
             through || !from || !to ? copper : [...copper_layers_between(from, to)];
         const net = via.net === 0 ? undefined : netOf(via.net);
-        const tags = net === undefined ? {} : { net };
+        const tags = {
+            thing: thingOf(via),
+            ...(net !== undefined && { net }),
+        };
         const shape: Shape = { t: "circle", x, y, r: via.size / 2, w: 0 };
         for (const name of joined)
             items.push({ layer: layerFor(name), kind: "via", shape, ...tags });
@@ -492,6 +593,8 @@ function readBoard(pcb: KicadPCB, title: string): Board {
         holes,
         parts,
         nets,
+        things,
+        rules,
         bounds,
         thickness: pcb.general?.thickness,
         embedded: [pcb, ...pcb.footprints].flatMap((one) =>

@@ -25,7 +25,8 @@ export interface BoardLayer {
   label?: string
 }
 
-export type ItemKind = 'track' | 'pad' | 'via' | 'zone' | 'graphic' | 'text' | 'hole'
+// A teardrop is where a track widens into a pad or via. KiCad keeps it as a zone, and treats it as part of the track.
+export type ItemKind = 'track' | 'pad' | 'via' | 'zone' | 'teardrop' | 'graphic' | 'text' | 'dimension' | 'hole'
 
 // A filled polygon (rings: the outline, then any holes), a stroked polyline with round ends and joins, or a circle
 // (filled when width is 0, otherwise a ring of that width). Coordinates are flat x,y pairs.
@@ -43,6 +44,29 @@ export interface Item {
   net?: number
   part?: number
   pad?: string
+  // Which of the board's things it is a piece of, where one is drawn from several, such as the strokes of a text.
+  thing?: number
+}
+
+// What is picked as one: a text, a pad on all its layers, a zone.
+export interface Thing {
+  locked?: boolean
+  // What a text says.
+  text?: string
+}
+
+// An area that keeps something out, such as copper or vias. It has no copper of its own.
+export interface RuleArea {
+  name?: string
+  layers: number[]
+  rings: Float64Array[]
+  // How KiCad hatches it: along its edge, all over or not at all, and how far apart the lines are.
+  hatch: 'none' | 'edge' | 'full'
+  pitch: number
+  // What isn't allowed in it.
+  bars: string[]
+  part?: number
+  locked?: boolean
 }
 
 export interface Hole {
@@ -59,6 +83,7 @@ export interface Hole {
   part?: number
   pad?: string
   net?: number
+  thing?: number
 }
 
 export interface Part {
@@ -66,6 +91,7 @@ export interface Part {
   value?: string
   footprint?: string
   side: 'top' | 'bottom'
+  locked?: boolean
   x: number
   y: number
   rotation: number
@@ -100,6 +126,8 @@ export interface Board {
   holes: Hole[]
   parts: Part[]
   nets: string[]
+  things?: Thing[]
+  rules?: RuleArea[]
   bounds: Bounds
   thickness?: number
   // Files kept inside the board's own, which a model's path can name as kicad-embed://name.

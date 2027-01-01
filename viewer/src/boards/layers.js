@@ -1,35 +1,33 @@
 // From FART (see boards/NOTICES.md): the order a board's layers are drawn and listed
 // in, and their names.
 
-const FRONT_ORDER = ['F.Fab', 'F.CrtYd', 'F.Paste', 'F.Adhes', 'F.SilkS', 'F.Mask', 'F.Cu'];
-const BACK_ORDER = FRONT_ORDER.map((name) => name.replace(/^F\./, 'B.'));
-const BOTTOM_LAST = ['Dwgs.User', 'Cmts.User', 'Eco1.User', 'Eco2.User', 'Margin', 'Edge.Cuts'];
+// A side's layers and the drawings', each from the lowest up.
+const SIDE_ORDER = ['Fab', 'CrtYd', 'Adhes', 'Paste', 'SilkS', 'Mask', 'Cu'];
+const DRAWN_LAST = ['Margin', 'Edge.Cuts', 'Eco2.User', 'Eco1.User', 'Cmts.User', 'Dwgs.User'];
 
 function innerNumber(name) {
     return Number(/^In(\d+)\.Cu$/.exec(name)?.[1] ?? 0);
 }
 
-// Back-to-front drawing order for the side being looked at, like KiCanvas: the far side first, then inner copper, the
-// near side's fab, silkscreen and mask with its copper on top, and the board edge over everything.
-export function drawOrder(layers, fromBelow) {
-    const near = fromBelow ? BACK_ORDER : FRONT_ORDER;
-    const far = fromBelow ? FRONT_ORDER : BACK_ORDER;
-    const rank = (layer) => {
-        const name = layer.name;
-        const f = far.indexOf(name);
-        if (f >= 0) return 100 + f;
-        if (layer.kind === 'copper' && layer.side === 'inner') {
-            const n = innerNumber(name);
-            return 200 + (fromBelow ? n : 100 - n);
-        }
-        const i = near.indexOf(name);
-        if (i >= 0) return 400 + i;
-        const last = BOTTOM_LAST.indexOf(name);
-        if (last >= 0) return 600 + last;
-        return 500;
+const sideOf = (layer) => /^([FB])\.(\w+)/.exec(layer?.name);
+
+// The order to draw layers in, from the lowest up, as KiCad has it: the back, inner copper, the front with its copper
+// on top, and the drawings over them. The active layer, `top`, comes up over them all and brings the rest of its side
+// with it. Turning the board over changes none of it.
+export function drawOrder(layers, top = -1) {
+    const active = layers[top];
+    const raised = sideOf(active)?.[1];
+    const rank = (layer, index) => {
+        const [, side, kind] = sideOf(layer) ?? [];
+        const up = index === top ? (layer.kind === 'copper' ? 1000 : 2000) : side && side === raised ? 1000 : 0;
+        if (side) return up + (side === 'F' ? 400 : 100) + SIDE_ORDER.indexOf(kind);
+        if (layer.kind === 'copper') return up + 300 - innerNumber(layer.name);
+        const last = DRAWN_LAST.indexOf(layer.name);
+        if (last >= 0) return up + 600 + last;
+        return up + 599 - Number(/^User\.(\d+)$/.exec(layer.name)?.[1] ?? 50);
     };
     return layers
-        .map((layer, index) => ({ index, rank: rank(layer) }))
+        .map((layer, index) => ({ index, rank: rank(layer, index) }))
         .sort((a, b) => a.rank - b.rank || a.index - b.index)
         .map(({ index }) => index);
 }

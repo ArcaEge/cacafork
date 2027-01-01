@@ -111,6 +111,44 @@ describe('circuit boards', () => {
         await done(page);
     });
 
+    test('a board shows all its layers as KiCad does, and the filter says what a click picks', async () => {
+        const page = await visit(zip('blinky.zip', kicadProject()));
+        const bulbs = page.locator('.cad-board-layer .cad-bulb');
+        assert.ok(await bulbs.count() > 4);
+        assert.equal(await bulbs.count(), await page.locator('.cad-board-layer .cad-bulb[aria-pressed="true"]').count());
+        const active = () => page.locator('.cad-board-layer.is-selected').textContent();
+        assert.equal(await active(), 'Top copper');
+        await press(page, 'Bottom');
+        assert.equal(await active(), 'Bottom copper');
+        await press(page, 'Top');
+        await page.getByRole('button', { name: 'Bottom silkscreen', exact: true }).click();
+        assert.equal(await active(), 'Bottom silkscreen');
+        await press(page, 'Dim');
+        await picture(page, 'board-dimmed');
+        await press(page, 'Normal');
+        await press(page, 'Top');
+
+        const zones = page.getByRole('slider', { name: 'Zones' });
+        assert.equal(await zones.inputValue(), '60');
+        await zones.fill('20');
+        await picture(page, 'board-faint-zones');
+
+        const box = (name) => page.getByRole('checkbox', { name, exact: true });
+        assert.ok(await box('All items').isChecked());
+        await page.locator('.cad-board-check', { hasText: 'Vias' }).click({ button: 'right' });
+        assert.ok(await box('Vias').isChecked());
+        assert.ok(!await box('Footprints').isChecked() && !await box('All items').isChecked());
+        // A part is there, and the filter keeps it out.
+        const canvas = await page.locator('.cad-board-canvas').boundingBox();
+        await page.mouse.click(canvas.x + canvas.width * 0.62, canvas.y + canvas.height * 0.55);
+        assert.equal(await panel(page).count(), 0);
+        await page.locator('.cad-board-check.is-flashing').first().waitFor();
+        await box('All items').check();
+        assert.ok(await box('Footprints').isChecked());
+        await picture(page, 'board-filter');
+        await done(page);
+    });
+
     test('Gerbers in a zip stack up, and copper says what it joins', async () => {
         const page = await visit(zip('gerbers.zip', gerbers()));
         assert.equal(await page.locator('.cad-board-layer').count(), 8);
