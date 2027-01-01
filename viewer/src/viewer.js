@@ -12,6 +12,7 @@ import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
+import { moves } from './moves.js';
 import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
 import { litUp } from './lit.js';
 import { piecesNear } from './picking.js';
@@ -377,7 +378,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // What each of those rows shows and hides, and several chosen together.
         const showing = new Map();
         let chosen = null;
-        const home = new Map();
+        const moved = moves({ offset: (object) => explodedOffset(object) });
         const tools = host.querySelector('[data-cad-tools]');
         const modeButtons = [...tools.querySelectorAll('[data-cad-mode]')];
         const resetButton = tools.querySelector('[data-cad-reset]');
@@ -589,6 +590,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             onGizmo = true;
             if (picks.length) setPicks([]);
             resetButton.hidden = false;
+            moved.begin();
             pivot.updateMatrixWorld();
             pivotStart.copy(pivot.matrixWorld).invert();
             moverStarts.clear();
@@ -601,19 +603,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 const grabbed = new THREE.Vector3().setFromMatrixPosition(pivot.matrixWorld).applyMatrix4(toDesign);
                 const pose = new THREE.Matrix4().fromArray(poses[k]);
                 solving = { k, poses, pose, local: grabbed.clone().applyMatrix4(pose.clone().invert()).toArray(), grabbed };
-                for (const object of mechanism.every()) {
-                    if (!home.has(object)) home.set(object, { position: object.position.clone(), quaternion: object.quaternion.clone() });
-                }
+                for (const object of mechanism.every()) moved.touch(object);
                 selectedStart.copy(selected.matrixWorld);
                 return;
             }
             for (const object of movers) {
-                if (!home.has(object)) {
-                    const position = object.position.clone();
-                    const offset = explodedOffset(object);
-                    if (offset) position.sub(offset);
-                    home.set(object, { position, quaternion: object.quaternion.clone() });
-                }
+                moved.touch(object);
                 object.updateMatrixWorld();
                 moverStarts.set(object, object.matrixWorld.clone());
             }
@@ -659,6 +654,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // After a drag the solver followed, the gizmo goes back onto the
         // joint (or the part's middle), wherever the drag left it.
         gizmo.addEventListener('mouseUp', () => {
+            moved.end();
+            resetButton.hidden = !moved.any;
             if (held) {
                 held = false;
                 if (selected) placePivot();
@@ -672,20 +669,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             fitGizmo();
             render();
         });
-        resetButton.addEventListener('click', () => {
-            if (mechanism) mechanism.reset();
-            for (const [object, start] of home) {
-                object.position.copy(start.position);
-                const offset = explodedOffset(object);
-                if (offset) object.position.add(offset);
-                object.quaternion.copy(start.quaternion);
-            }
-            home.clear();
-            resetButton.hidden = true;
+        // The parts were put somewhere else than by a drag.
+        function replaced() {
+            resetButton.hidden = !moved.any;
+            if (mechanism && !moved.any) mechanism.reset();
+            const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
+            if (cluster) motion = mechanism.motion(cluster);
             if (selected) placePivot();
+            fitGizmo();
             if (picks.length) setPicks([]);
             gaps?.again();
             render();
+        }
+        resetButton.addEventListener('click', () => {
+            moved.reset();
+            replaced();
         });
         escapes.push(() => {
             if (!selected) return false;
@@ -2873,13 +2871,33 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
+        // What Ctrl (or Cmd) does with a key, as in other programs, while the
+        // pointer is over the viewer: A selects every body that is shown, Z
+        // takes back a move of a part, and Shift+Z or Y does it again. Whether
+        // it was one of them.
+        function withCtrl(key, shift) {
+            if (key === 'a' && !shift) {
+                // The gap check takes all of them when none is picked.
+                if (gaps.on) { gaps.back(); return true; }
+                const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
+                viewLast = false;
+                chosen.take([...new Set(shown.map(rowOf))]);
+                return true;
+            }
+            if (key !== 'z' && (key !== 'y' || shift)) return false;
+            // (Not under a drag that is going on.)
+            if (!gizmo.dragging && (key === 'y' || shift ? moved.redo() : moved.undo())) replaced();
+            return true;
+        }
+
         // G, S, O, E, I and V, like F, while the pointer is over the viewer.
         document.addEventListener('keydown', (event) => {
-            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-            if (isTyping(event.target)) return;
-            if (!viewerKeys()) return;
+            if (event.altKey || isTyping(event.target) || !viewerKeys()) return;
             const key = event.key.toLowerCase();
-            if (key === 'g' && measure.clearances) setGaps(!gaps.on);
+            if (event.metaKey || event.ctrlKey) {
+                if (!withCtrl(key, event.shiftKey)) return;
+            } else if (event.repeat) return;
+            else if (key === 'g' && measure.clearances) setGaps(!gaps.on);
             else if (key === 's') setSection(!cut.plane);
             else if (key === 'o') setOverhang(!overhang.on);
             else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);

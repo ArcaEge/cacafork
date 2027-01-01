@@ -35,7 +35,7 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last move of a part (or Reset), and Ctrl+Shift+Z or Ctrl+Y, which does it again. Showing and hiding isn't a move: V does that, and undoes it.
 
 ### Tolerances
 
@@ -66,7 +66,7 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
 
-It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 7% a step.
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 

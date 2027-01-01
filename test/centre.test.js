@@ -241,8 +241,7 @@ test('a step of the wheel zooms further than two fingers do', () => {
         return it.camera.zoom / was;
     };
     zoomed();
-    near(zoomed(), 0.95 ** -3, 1e-9);
-    assert.equal(it.controls.zoomSpeed, 1.5);
+    near(zoomed(), 0.92 ** -2, 1e-9);
     it.say('wheel', [300, 200], { deltaY: 100, deltaMode: 0, ctrlKey: true });
     assert.equal(it.controls.zoomSpeed, 1);
     zoomed();

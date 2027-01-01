@@ -126,6 +126,8 @@ export function choices({ tree, pane, rows, showing, selected, select, changed, 
     return {
         // The objects of what is selected.
         objects: () => current().map(objectOf),
+        // Selects these rows, as clicks on them would.
+        take(rows) { choose(rows.filter((row) => showing.has(row))); },
         // Something else was selected.
         clear: () => { if (chosen.size) mark([]); },
         // Hides what is selected, or shows it if none of it is shown; or

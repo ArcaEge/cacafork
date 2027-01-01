@@ -21,8 +21,8 @@ import { isOver, leanOf, move, settle } from './spacemouse/view.js';
 
 // How far the pointer moves, in pixels, before it is a drag and not a click.
 const CLICK = 4;
-// How far a step of the wheel zooms, against the 5% of OrbitControls.
-const WHEEL = 1.5;
+// A step of the wheel zooms 8%, where one of OrbitControls is 5%.
+const WHEEL = Math.log(0.92) / Math.log(0.95);
 // How long a tilt takes to go, in milliseconds.
 const LEVEL = 250;
 
