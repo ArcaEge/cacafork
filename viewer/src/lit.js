@@ -16,9 +16,9 @@ import { placeOf } from './surfaces.js';
 const FILL = 0.22;
 const FAINT = 0.12;
 const PICKED = 0.34;
-// How wide lines are, in pixels: an edge or a face's outline, and all of a body's
-// edges.
-const [OUTLINE, ALL] = [1.5, 1.2];
+// How wide lines are, in pixels: an edge, which has no fill to show it, a face's
+// outline and all of a body's edges.
+const [EDGE, OUTLINE, ALL] = [2, 1.5, 1.2];
 // With more pieces of edge than this the lines are thin, and drawn from what is
 // on the graphics card already.
 const MANY = 60_000;
@@ -51,12 +51,18 @@ export function rimOf(corners) {
 }
 
 // A point: a see-through disc with a line round it, and a dark rim around that.
-// `colour` is one of the theme's. Both are for the same THREE.Points.
-export function dotMaterials(paint, colour) {
+// `colour` is one of the theme's, and `through` is for one that is seen through
+// what is in front. Both are for the same THREE.Points.
+export function dotMaterials(paint, colour, { through = false } = {}) {
     return [['litRim', 13, 1.2, 0], [colour, 11, 1.5, 0.65]].map(([name, size, line, inside]) => {
-        const material = paint(new THREE.PointsMaterial({ size, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false }), name);
-        // three.js draws a point as a square.
+        const material = paint(new THREE.PointsMaterial({ size, sizeAttenuation: false, depthTest: !through, depthWrite: false, transparent: true, toneMapped: false }), name);
+        // three.js draws a point as a square, and all of it as far off as its
+        // middle. It comes nearer by its own width, so that what it is on
+        // doesn't cut into it.
         material.onBeforeCompile = (shader) => {
+            shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+                vec4 nearer = projectionMatrix * (mvPosition + vec4(0.0, 0.0, 13.0 / scale * gl_Position.w / projectionMatrix[1][1], 0.0));
+                gl_Position.z = nearer.z / nearer.w * gl_Position.w;`);
             shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
                 float away = length(gl_PointCoord - 0.5) * ${size.toFixed(1)};
                 float soft = fwidth(gl_PointCoord.x) * ${size.toFixed(1)};
@@ -83,8 +89,8 @@ export function litUp(scene, paint, { picked = false } = {}) {
     // are all of a body's.
     const pair = (wide, depthTest) => [['litRim', wide * 2], [white, wide]]
         .map(([colour, linewidth]) => paint(new LineMaterial({ ...ahead, linewidth, depthTest }), colour));
-    const [lines, through, narrow, hidden] = [pair(OUTLINE, true), pair(OUTLINE, false), pair(ALL, true), pair(ALL, false)];
-    const wides = [...lines, ...through, ...narrow, ...hidden];
+    const [edge, lines, through, narrow, hidden] = [pair(EDGE, true), pair(OUTLINE, true), pair(OUTLINE, false), pair(ALL, true), pair(ALL, false)];
+    const wides = [...edge, ...lines, ...through, ...narrow, ...hidden];
     const dots = dotMaterials(paint, white);
     const materials = [fill, thin, ...wides];
     // Whether what is lit is cut away with the design. (A sketch or plane isn't.)
@@ -124,7 +130,7 @@ export function litUp(scene, paint, { picked = false } = {}) {
             triangles.forEach(({ a, b, c }, t) => [a, b, c].forEach((corner, k) => corner.toArray(corners, t * 9 + k * 3)));
             put(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), fill), 0);
             if (triangles.length <= BIG) outline(rimOf(corners), lines);
-        } else outline(segments.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]), lines);
+        } else outline(segments.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]), edge);
     }
     // Bodies, each with its edges. What can't be seen has only those, through
     // all that is in front of it.

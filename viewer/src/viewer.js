@@ -976,7 +976,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         }
 
         // The ends of the line between two picks.
-        const ends = dotMaterials(paint, 'between');
+        const ends = dotMaterials(paint, 'between', { through: true });
         cleanups.push(() => ends.forEach((material) => material.dispose()));
         function dots(points) {
             const geometry = new THREE.BufferGeometry().setFromPoints(points);
