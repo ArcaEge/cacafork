@@ -743,8 +743,17 @@ html.cad-locked { overflow: hidden; }
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+    --cad-fade: calc(36 * var(--px));
+    scroll-padding-inline: var(--cad-fade);
     scrollbar-width: thin;
     scrollbar-color: var(--cad-line) transparent;
+}
+/* Its edges fade where there is more to scroll to, and less so near the end of
+   it. The lengths come from fade.js. */
+.cad-root .cad-steps.is-cut {
+    mask:
+        linear-gradient(to right, transparent, #000 min(var(--cad-before), var(--cad-fade)), #000 calc(100% - min(var(--cad-after), var(--cad-fade))), transparent) top / 100% calc(100% - var(--cad-scrollbar)) no-repeat,
+        linear-gradient(#000 0 0) bottom / 100% var(--cad-scrollbar) no-repeat;
 }
 
 .cad-root .cad-steps::-webkit-scrollbar { height: calc(6 * var(--px)); }

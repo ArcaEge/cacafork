@@ -8,6 +8,7 @@ import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
+import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
 import { light } from './light.js';
@@ -3258,6 +3259,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             track.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
         }, { passive: false });
         historyMarker(steps, viewer, design, track, items);
+        cleanups.push(fadeEdges(track));
     }
 
     // The history marker: dragged back along the timeline (or moved by
@@ -3336,8 +3338,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             // Scrolled into view within the timeline only, never the page.
             const strip = track.getBoundingClientRect();
             const bar = marker.getBoundingClientRect();
-            if (bar.left < strip.left) track.scrollLeft -= strip.left - bar.left + 12;
-            else if (bar.right > strip.right) track.scrollLeft += bar.right - strip.right + 12;
+            // (Clear of where its edges fade.)
+            const clear = Number.parseFloat(getComputedStyle(track).scrollPaddingLeft) || 12;
+            if (bar.left < strip.left + clear) track.scrollLeft -= strip.left + clear - bar.left;
+            else if (bar.right > strip.right - clear) track.scrollLeft += bar.right - strip.right + clear;
         };
         // Sketches follow the marker as it moves; the model (meshing, or a
         // request) waits until it settles.
