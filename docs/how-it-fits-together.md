@@ -57,6 +57,7 @@ Every kind of file becomes the shapes that `boards/model.ts` describes, in milli
 - `models.js`: the parts' 3D models, as `solid.js` puts them on the board. The board shows first, with a box for each part, and each model takes its boxes' place when unc has read it, once for all its copies. `files.js` finds them among the files the board came with
 - `render.js`, `compile.js`, `space.js`, `pick.js`: drawing on a canvas, panning, and what is under the pointer
 - `layers.js`, `filter.js`: the order layers are drawn in, and the selection filter. These and `pick.js` go by what KiCad's editor does, read in its source. No code of KiCad's is in them
+- `grid.js`, `keys.js`: KiCad's grid, and which key does what. Each view has its own list of keys, and these go by KiCad's source too
 - `colours.js`: the colours, all CSS variables
 
 An `ibom.html` is a page with scripts from whoever made it. It is never run: its data is read out of the text.

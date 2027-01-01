@@ -16,6 +16,9 @@ const PACE_FRAMES = 5;
 // A gap this long means the tab was hidden, not that the frame was slow.
 const PACE_GAP = 3000;
 const EASE = 180;
+// What a press of a key zooms by, and how much of the view it moves.
+const KEY_ZOOM = 1.5;
+const KEY_PAN = 0.1;
 
 /** How much of a view this wide to leave to the list at its side: none where little would be left. */
 export function roomFor({ offsetWidth }, whole) {
@@ -185,6 +188,25 @@ export function space(canvas, { look, side, click, signal }) {
         fitted = false;
     }
 
+    // Where the pointer is over the canvas, for keys that go by it, or else the
+    // middle of what the list leaves.
+    let over = null;
+    const aim = () => over ?? { x: (look().surface.width + left()) / 2, y: look().surface.height / 2 };
+    const keys = {
+        zoom(by) { const { x, y } = aim(); zoomAt(x, y, KEY_ZOOM ** by); },
+        pan(x, y) { panBy(x * look().surface.width * KEY_PAN, y * look().surface.height * KEY_PAN); },
+        // Brings what is under the pointer to the middle.
+        centre() {
+            if (!view || !over) return;
+            const { surface: { width, height } } = look();
+            const dx = (width + left()) / 2 - over.x;
+            easeTo({ ...view, panX: view.panX + (view.flipped ? -dx : dx), panY: view.panY + height / 2 - over.y });
+            fitted = false;
+        },
+        // The point of the design under the pointer, as `click` is given one.
+        under() { return view && over ? { ...toWorld(view, look().surface.width, over.x, over.y), view } : null; },
+    };
+
     const observer = new ResizeObserver(() => {
         const { width, height } = canvas.getBoundingClientRect();
         // (Hidden, not shrunk.)
@@ -229,7 +251,8 @@ export function space(canvas, { look, side, click, signal }) {
         zoomAt(x, y, Math.exp((-event.deltaY * scale) / 500));
     }, { passive: false });
     on('pointerdown', (event) => {
-        if (event.pointerType === 'mouse' && event.button > 1) return;
+        // (Any of a mouse's three buttons moves the view, the right one as in KiCad.)
+        if (event.pointerType === 'mouse' && event.button > 2) return;
         canvas.setPointerCapture(event.pointerId);
         const p = local(event);
         pointers.set(event.pointerId, p);
@@ -239,7 +262,11 @@ export function space(canvas, { look, side, click, signal }) {
             pinch = Math.hypot(a.x - b.x, a.y - b.y);
         }
     });
+    // The browser's own menu would open over that. With Shift it still does.
+    on('contextmenu', (event) => { if (!event.shiftKey) event.preventDefault(); });
+    on('pointerleave', () => { over = null; });
     on('pointermove', (event) => {
+        if (event.pointerType !== 'touch') over = local(event);
         const before = pointers.get(event.pointerId);
         if (!before) return;
         const p = local(event);
@@ -279,6 +306,7 @@ export function space(canvas, { look, side, click, signal }) {
     });
 
     return {
+        ...keys,
         request,
         fit,
         zoomTo,

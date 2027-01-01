@@ -29,6 +29,9 @@ const VARIABLES = {
     eco1: ['--cad-board-eco-1', 'var(--cad-board-drawing, #b4dbd2)'],
     eco2: ['--cad-board-eco-2', 'var(--cad-board-drawing, #d8c852)'],
     margin: ['--cad-board-margin', 'var(--cad-board-drawing, #ff26e2)'],
+    // The grid and the edge of the page, and the page's border and title block.
+    grid: ['--cad-board-grid', '#848484'],
+    page: ['--cad-board-page', '#c872ab'],
     // What is selected on a board, and the measuring line.
     picked: ['--cad-board-picked', '#ffffff'],
     measured: ['--cad-board-measured', '#ffcc00'],
@@ -47,6 +50,8 @@ const VARIABLES = {
     sheet: ['--cad-sheet-sheet', '#d2b45c'],
     note: ['--cad-sheet-note', '#93abff'],
     frame: ['--cad-sheet-frame', '#6e7a84'],
+    // (As strong on the paper as KiCad's is on its own.)
+    sheetGrid: ['--cad-sheet-grid', 'color-mix(in srgb, var(--cad-sheet-paper, #20262c) 78%, var(--cad-sheet-label, #e8ebee))'],
     sheetPicked: ['--cad-sheet-picked', '#ff7a45'],
 };
 

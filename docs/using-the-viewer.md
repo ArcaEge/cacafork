@@ -146,7 +146,7 @@ line.textContent = list.summary;
 
 It takes any of unc's collections and passes `options` to the viewer. `previewEntry(element, entry, options)` shows one entry by itself: a design, text, a picture (SVG and Krita too), or sound and video in the browser's own player. If your page has a Content-Security-Policy, it needs `img-src blob: data:` and `media-src blob:`. A file of any other kind is shown if it turns out to be text (`isText(entry)` says so ahead). Text is shown as it is. To show some of it another way, pass `renderText(entry, text, entries)`, which gives an element to put in its place, or null. `{ element, summary }` also says what goes beside its name, in place of how many lines it has. Text longer than 512 KB isn't passed, but for a CSV or TSV, which can be up to 200 MB, so draw only part of a long one at a time. caca's own site lays out Markdown and tables and colours code this way, in `site/src/text.js`.
 
-KiCad boards and schematics, Gerber and drill files and interactive BOMs open in a viewer of their own, which `mountFiles` and `previewEntry` load when they are needed. A board opens with its schematic, and a Gerber file with the other layers of its set. `previewEntry` takes the files an entry came with as a fourth argument, to look for those in. With no design suggested, `mountFiles` starts on the circuit board if there is one; `boardOf(entries)` says which that is. An ending other programs use too (`.sch`, `.gbr`, `.html`) is looked at first, and shown as text if it isn't a board. The keys are M (measure) and F (full page).
+KiCad boards and schematics, Gerber and drill files and interactive BOMs open in a viewer of their own, which `mountFiles` and `previewEntry` load when they are needed. A board opens with its schematic, and a Gerber file with the other layers of its set. `previewEntry` takes the files an entry came with as a fourth argument, to look for those in. With no design suggested, `mountFiles` starts on the circuit board if there is one; `boardOf(entries)` says which that is. An ending other programs use too (`.sch`, `.gbr`, `.html`) is looked at first, and shown as text if it isn't a board.
 
 A board is shown as KiCad's own editor shows it. Every layer shows, the inner ones and the back too, and the active one is on top. A click on a layer's name makes it the active one, and its bulb hides it. Top and Bottom turn the board over and bring that side's copper to the top. Under the lists are:
 
@@ -154,9 +154,35 @@ A board is shown as KiCad's own editor shows it. Every layer shows, the inner on
 - **Inactive**: whether the other layers are drawn as they are, dimmed or hidden. Dimmed or hidden, they can't be clicked
 - **Selection filter**: what a click can pick. Only the kinds of things the board has are listed. A right click on one leaves only that one on. When a click finds nothing but what the filter keeps out, those boxes flash
 
+Behind the board are KiCad's grid and the page it is on, with the frame and the title block: the project's own drawing sheet where it names one and that came along, or else KiCad's. Fit goes by the board, so zoom out to see the page. The grid's size is under Inactive, in KiCad's steps, and starts at 0.5 mm (50 mil in a schematic). Dots that would be under 10 pixels apart are ten times as far apart, and every tenth is bigger. The Grid button turns it off. Both are kept in `localStorage` (`caca-board-grid`), for boards and schematics apart.
+
 Where things overlap, a click picks the smallest. An interactive BOM shows one side at a time, as its own page does. The edge over its table sets how tall the table is. The right edge of the lists drags as the browser's does, with one width (`caca-board-side-width`) for the board, its 3D view and its schematic.
 
 A schematic's sheets are a tree, each under the one it is placed on. The arrow beside a sheet folds away what is under it, and going to a sheet inside opens it again.
+
+The left, the middle and the right button all drag the view, and the wheel zooms. Shift with a right click still opens the browser's menu. These keys work while the pointer is over the viewer. But for the last three rows they are KiCad's own:
+
+| Key | Board | Schematic |
+| --- | --- | --- |
+| H | the next of Normal, Dim and Hide for the inactive layers | |
+| Page Up, Page Down | the top copper, the bottom copper | the sheet before, the sheet after |
+| + and - | the next and the last copper layer that is shown | |
+| V | between the top and the bottom copper | |
+| Alt+Up, Alt+Backspace | | the sheet this one is on |
+| N, Shift+N | the next grid size, the last one | the same |
+| Home | fit the view | the same |
+| Ctrl+Home | the same as Home | fit what is drawn, without the page |
+| F1, F2 | zoom in, zoom out | the same |
+| F4 | put what is under the pointer in the middle | the same |
+| Shift and an arrow | move the view | the same |
+| `` ` `` and ~ | light up the net under the pointer, and let it go | the same |
+| Ctrl+Shift+M | measure | the same |
+| Alt+3 | the board in 3D, and back | |
+| M | measure. (In KiCad it moves things) | the same |
+| F | full page. (In KiCad it flips things) | the same |
+| Esc | let go of what is selected or measured | the same |
+
+In 3D, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 

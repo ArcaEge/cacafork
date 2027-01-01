@@ -48,9 +48,11 @@ Circuit boards and schematics take any CSS colour:
 | `--cad-board-top-fab`, `-courtyard`, `-adhesive`, and the same with `bottom` | fabrication, courtyards, adhesive |
 | `--cad-board-comments`, `-eco-1`, `-eco-2`, `-margin` | KiCad's layers of those names |
 | `--cad-board-outline`, `--cad-board-drawing` | the board's edge, every other layer. The two rows above take the second when it is set and they aren't |
+| `--cad-board-grid`, `--cad-board-page` | the grid's dots and the page's edge, the page's frame and title block |
 | `--cad-board-picked`, `--cad-board-measured` | what is selected, the measuring line |
 | `--cad-sheet-paper`, `--cad-sheet-desk` | a schematic's paper, and what is around it |
 | `--cad-sheet-wire`, `-bus`, `-label`, `-symbol`, `-symbol-fill`, `-name`, `-field`, `-number`, `-sheet`, `-note`, `-frame` | what KiCad gives a colour each |
+| `--cad-sheet-grid` | the grid's dots on a schematic |
 | `--cad-sheet-picked` | the selected net or symbol, and the measuring line |
 
 The board in 3D sits on `--cad-backdrop`.

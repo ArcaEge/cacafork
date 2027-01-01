@@ -1,4 +1,5 @@
 import { layerColour } from './colours.js';
+import { paintGrid } from './grid.js';
 import { drawOrder } from './layers.js';
 
 // From FART (see boards/NOTICES.md): draws a compiled board or sheet on a canvas, in the
@@ -271,6 +272,32 @@ export class BoardCanvas extends Surface {
         ctx.stroke(path);
     }
 
+    // What is behind every layer, as in KiCad: the grid, if there is one, and over it the page with its border and title
+    // block. They read the same from below, on the same page.
+    #paintBehind(grid, view, alpha = 1) {
+        const { ctx, board: { page, grid: origin }, compiled, colours } = this;
+        if (grid) paintGrid(ctx, { size: grid, origin }, view, this, colours.grid, alpha);
+        if (!page) return;
+        this.place(ctx, view);
+        if (view.flipped) ctx.transform(-1, 0, 0, 1, page.width, 0);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = colours.grid;
+        ctx.lineWidth = 1 / view.zoom;
+        ctx.strokeRect(0, 0, page.width, page.height);
+        ctx.strokeStyle = colours.page;
+        ctx.fillStyle = colours.page;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const { fill, strokes } of compiled.page.chunks) {
+            if (fill) ctx.fill(fill);
+            for (const { w, path } of strokes) {
+                ctx.lineWidth = Math.max(w, 1 / (view.zoom * this.dpr));
+                ctx.stroke(path);
+            }
+        }
+        ctx.globalAlpha = 1;
+    }
+
     // Lets so much of what is drawn so far show.
     #fade(left) {
         const { ctx } = this;
@@ -282,13 +309,15 @@ export class BoardCanvas extends Surface {
     }
 
     // `top` is the active layer, and `inactive` what becomes of the others: normal, dim or hide.
-    render({ view, visible, top = -1, inactive = 'normal', pours = 1, holes, selection, measure }) {
+    // `grid` is how far apart its dots are, or null for none.
+    render({ view, visible, top = -1, inactive = 'normal', pours = 1, holes, selection, measure, grid = null }) {
         const { ctx, board, compiled, colours } = this;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
         ctx.fillStyle = colours.backdrop;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        this.#paintBehind(grid, view);
         const world = this.visibleWorld(view);
         const order = drawOrder(board.layers, top).filter((index) => visible[index]);
         const isEdge = (index) => board.layers[index].kind === 'edge';
@@ -304,6 +333,8 @@ export class BoardCanvas extends Surface {
             if (inactive === 'dim') {
                 for (const index of others) if (!isEdge(index)) paint(index);
                 this.#fade(INACTIVE);
+                // (Dimmed are the layers, and not what is behind them.)
+                this.#paintBehind(grid, view, 1 - INACTIVE);
             }
             for (const index of others) if (isEdge(index)) paint(index, INACTIVE_OUTLINE);
             if (visible[top]) paint(top);
@@ -360,7 +391,7 @@ export class SheetCanvas extends Surface {
         }
     }
 
-    render({ view, highlight, boxes, measure }) {
+    render({ view, highlight, boxes, measure, grid = null }) {
         const ctx = this.ctx;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
@@ -378,6 +409,10 @@ export class SheetCanvas extends Surface {
             ctx.fillStyle = this.colours.paper;
             ctx.fillRect(p.minX, p.minY, p.maxX - p.minX, p.maxY - p.minY);
             ctx.restore();
+        }
+        if (grid) {
+            paintGrid(ctx, { size: grid }, view, this, this.colours.sheetGrid);
+            this.place(ctx, view);
         }
         ctx.fillStyle = this.colours.symbolFill;
         for (const b of this.tints) ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);

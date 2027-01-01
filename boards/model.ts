@@ -119,8 +119,18 @@ export interface Bounds {
   maxY: number
 }
 
+// The page a design is drawn on, from (0, 0), and the shapes of its border and title block.
+export interface Page {
+  width: number
+  height: number
+  shapes: Shape[]
+}
+
 export interface Board {
   title: string
+  page?: Page
+  // Where the grid starts, where it isn't (0, 0).
+  grid?: { x: number; y: number }
   layers: BoardLayer[]
   items: Item[]
   holes: Hole[]

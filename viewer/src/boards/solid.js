@@ -8,6 +8,7 @@ import { turner } from '../turn.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
+import { shownStep, steps } from '../steps.js';
 import { describe, plural, toggle } from './parts.js';
 import { roomFor } from './space.js';
 
@@ -145,16 +146,37 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     observer.observe(host);
     observer.observe(side);
 
+    // The part that is selected, and those that V has hidden.
+    let selected = null;
+    const hidden = new Set();
+    const past = steps();
+    const isOn = (part) => !hidden.has(part);
+    const dress = () => { for (const mesh of built.pickable) mesh.visible = isOn(mesh.userData.part); };
+    function show(part, on) {
+        if (on) hidden.delete(part); else hidden.add(part);
+        dress();
+        render();
+    }
+    // V hides what is selected, which stays so, and V again shows it.
+    function toggleSelected() {
+        if (selected === null) return;
+        const [part, was] = [selected, isOn(selected)];
+        show(part, !was);
+        past.add(shownStep([{ show: (on) => show(part, on), isOn: () => isOn(part), was }], !was));
+    }
+    const close = () => { selected = null; info.hidden = true; };
+
     let down = null;
     renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; }, { signal });
     renderer.domElement.addEventListener('pointerup', (event) => {
         if (!down || Math.hypot(event.clientX - down[0], event.clientY - down[1]) > 4) return;
         caster.setFromCamera(aimed(event, renderer.domElement.getBoundingClientRect()), camera);
         // (A part on the far side is behind the board.)
-        const hit = built.parts.visible ? caster.intersectObjects([built.block, ...built.pickable], false)[0] : null;
-        info.hidden = !hit || hit.object === built.block;
-        if (info.hidden) return;
+        const hit = built.parts.visible ? caster.intersectObjects([built.block, ...built.pickable.filter(({ visible }) => visible)], false)[0] : null;
+        close();
+        if (!hit || hit.object === built.block) return;
         const { part: index, model } = hit.object.userData;
+        selected = index;
         const part = board.parts[index];
         const nameOf = (path) => path.split(/[\\/]/).pop();
         describe(info, {
@@ -162,7 +184,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
             detail: part.value,
             facts: [['Value', part.value], ['Footprint', part.footprint], ['3D model', model && nameOf(model)]],
             note: model ? null : `${part.models?.length ? `${reading ? 'Its 3D model is still to come' : "Its 3D model couldn't be shown"} (${nameOf(part.models[0].path)}). This is a box` : 'A box'} from the part's outline, with a guess at how tall it is.`,
-        }, () => { info.hidden = true; });
+        }, close);
     }, { signal });
 
     const choices = el('div', 'cad-board-choices');
@@ -196,6 +218,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
                         const shapes = await modelShapes(file, models.open, signal);
                         if (signal.aborted) { for (const { geometry } of shapes) geometry.dispose(); return; }
                         built.stand(shapes, places);
+                        dress();
                         fromLibrary ||= Boolean(file.library);
                         render();
                     }
@@ -231,10 +254,10 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     const tools = [
         plain('Top', 'From above', () => see('top')),
         plain('Bottom', 'From below', () => see('bottom')),
-        decorate(plain('Fit', 'The whole board, at an angle', view.fit), icons.tools.fit),
+        decorate(plain('Fit', 'The whole board, at an angle (Home)', view.fit), icons.tools.fit),
     ];
     if (built.pickable.length || reading) {
-        const parts = toggle('Parts', 'Show or hide the parts', (on) => { parts.set(on); built.parts.visible = on; info.hidden = true; render(); });
+        const parts = toggle('Parts', 'Show or hide the parts. V is for the selected one alone', (on) => { parts.set(on); built.parts.visible = on; close(); render(); });
         parts.set(true);
         tools.unshift(parts.node);
     }
@@ -251,10 +274,10 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     return {
         tools,
         repaint: render,
-        measure() {},
+        keys: { V: toggleSelected, 'Ctrl+Z': past.undo, 'Ctrl+Shift+Z': past.redo, 'Ctrl+Y': past.redo, Home: view.fit },
         escape() {
             if (info.hidden) return false;
-            info.hidden = true;
+            close();
             return true;
         },
     };

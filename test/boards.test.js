@@ -174,6 +174,51 @@ describe('which files are boards', () => {
     });
 });
 
+describe('the page around a board', () => {
+    const SETUP = '(setup (textsize 1.5 1.5) (linewidth 0.15) (textlinewidth 0.15) (left_margin 10) (right_margin 10) (top_margin 10) (bottom_margin 10))';
+    const own = (...items) => `(kicad_wks (version 20210606) (generator pl_editor) ${SETUP} ${items.join(' ')})`;
+    const read = async (settings, frames = {}) => readKiCad(await together({ ...kicadProject(), 'blinky/blinky.kicad_pro': JSON.stringify(settings), ...frames }, 'blinky.kicad_pcb'));
+    const named = (path) => ({ pcbnew: { page_layout_descr_file: path } });
+    const across = (shapes) => { const all = shapes.flatMap(({ pts }) => [...pts].filter((_, k) => k % 2 === 0)); return Math.max(...all) - Math.min(...all); };
+
+    it("is KiCad's own where the project names none, with its title block", async () => {
+        const { board, schematic } = await read({});
+        assert.deepEqual([board.page.width, board.page.height], [297, 210]);
+        assert.ok(board.page.shapes.length > 100);
+        // It doesn't count as the board, which is what the view is fitted to.
+        near(board.bounds.maxX - board.bounds.minX, 50, 0.2);
+        assert.ok(schematic.sheets.every((sheet) => sheet.shapes.some(({ role }) => role === 'frame')));
+    });
+
+    it("is the project's own where it has one, and KiCad's if that can't be found or read", async () => {
+        const plain = (await read({})).board.page.shapes.length;
+        const line = own('(line (name "") (start 0 0 ltcorner) (end 0 0 rbcorner))');
+        for (const path of ['${KIPRJMOD}/frames/mine.kicad_wks', 'frames/mine.kicad_wks', 'C:\\Users\\me\\mine.kicad_wks']) {
+            const { board, schematic } = await read(named(path), { 'blinky/frames/mine.kicad_wks': line });
+            assert.deepEqual(board.page.shapes.map(({ pts }) => [...pts]), [[10, 10, 287, 200]]);
+            // (The schematic has its own setting.)
+            assert.ok(schematic.sheets[0].shapes.filter(({ role }) => role === 'frame').length > 100);
+        }
+        assert.equal((await read(named('gone.kicad_wks'))).board.page.shapes.length, plain);
+        assert.equal((await read(named('mine.kicad_wks'), { 'blinky/mine.kicad_wks': 'not one' })).board.page.shapes.length, plain);
+    });
+
+    it('draws what a frame can hold as KiCad does', async () => {
+        const shapes = async (...items) => (await read({ ...named('mine.kicad_wks'), text_variables: { WHO: 'somebody' } }, { 'blinky/mine.kicad_wks': own(...items) })).board.page.shapes;
+        // A quarter turn is anticlockwise, and each outline is a polygon.
+        const [one, two] = await shapes('(polygon (name "") (pos 40 40 ltcorner) (rotate 90) (pts (xy 0 0) (xy 10 0) (xy 10 5)) (pts (xy 0 0) (xy -3 0) (xy -3 -3)))');
+        assert.deepEqual([one, two].map(({ t, rings }) => [t, [...rings[0]].map(Math.round)]), [['poly', [50, 50, 50, 40, 55, 40]], ['poly', [50, 50, 50, 53, 47, 53]]]);
+        // A board is the first page.
+        assert.equal((await shapes('(line (name "") (start 9 9) (end 2 2) (option notonpage1))', '(line (name "") (start 8 8) (end 2 2) (option page1only))')).length, 1);
+        // Text is squeezed into the room it has, and a project's own words go in it.
+        const text = (words, more = '') => shapes(`(tbtext "${words}" (name "") (pos 100 20) ${more})`);
+        const long = across(await text('${WHO} ${WHO} ${WHO}'));
+        near(long, across(await text('somebody somebody somebody')), 1e-6);
+        assert.ok(long > 25);
+        assert.ok(across(await text('${WHO} ${WHO} ${WHO}', '(maxlen 20)')) <= 20);
+    });
+});
+
 describe('one side of a board', () => {
     it("shows its own copper and not the other side's, whatever the board was read from", async () => {
         const boards = [

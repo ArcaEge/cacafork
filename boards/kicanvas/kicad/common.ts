@@ -59,6 +59,8 @@ export function expand_text_vars(
     do {
         last_len = resolved.length;
         retry_count -= 1;
+        // (One that is there twice is no cycle.)
+        const found = new Set<string>();
 
         text = text.replaceAll(
             /(\$\{(.+?)\})/g,
@@ -73,11 +75,12 @@ export function expand_text_vars(
                     return all;
                 }
 
-                resolved.push(name);
+                found.add(name);
 
                 return val;
             },
         );
+        resolved.push(...found);
     } while (last_len !== resolved.length || retry_count === 0);
 
     return text;

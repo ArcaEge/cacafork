@@ -168,6 +168,8 @@ export function compileBoard(board) {
     return {
         layers: perLayer.map((indices) => compileItems(board.items, indices)),
         holes: compileHoles(board.holes),
+        // (Drawn whole, as it is a few hundred lines.)
+        page: board.page ? compileItems(board.page.shapes.map((shape) => ({ shape })), board.page.shapes.map((_, k) => k)) : null,
         rules: (board.rules ?? []).map(({ layers, ...rule }) => ({ layers, path: compileRule(rule) })),
     };
 }
