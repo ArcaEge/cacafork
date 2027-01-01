@@ -1069,9 +1069,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             picks.forEach((pick, k) => row(`Selection ${k + 1}`, describe(pick), pick.label));
             if (picks.length) results().forEach(([label, value]) => row(label, value));
             if (picks.length) body.append(list);
-            body.append(el('p', 'cad-dialog-note', picks.length === 1
-                ? 'Click something else to measure between them.'
-                : 'Click again to start over. Esc clears it.'));
+            if (picks.length === 1) body.append(el('p', 'cad-dialog-note', 'Click something else to measure between them.'));
             if (picks.length === 1 && isFlat(picks[0])) {
                 const along = button('cad-tool cad-cut-here', 'Section along this face', 'Cut the model open along this face');
                 along.addEventListener('click', () => {
