@@ -10,7 +10,7 @@ function element(more = {}) {
     const style = { setProperty(name, value) { style[name] = value; }, removeProperty(name) { delete style[name]; } };
     return Object.assign(new EventTarget(), {
         style, classes,
-        classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } },
+        classList: { contains: (name) => classes.has(name), add: (name) => classes.add(name), remove: (name) => classes.delete(name), toggle(name, on) { if (on) classes.add(name); else classes.delete(name); } },
         setAttribute() {}, focus() {}, setPointerCapture() {}, ...more,
     });
 }
@@ -22,13 +22,12 @@ beforeEach(() => {
 class ResizeObserver { observe() {} disconnect() {} }
 
 // A view with room for a browser `room` wide, whose own width is 230.
-function setUp({ room = 800 } = {}) {
+function setUp({ room = 800, stage = element(), ...options } = {}) {
     let edge;
     globalThis.document = { createElement: () => { edge = element(); return edge; } };
-    const stage = element();
     const width = () => Math.min(room, Number.parseFloat(stage.style['--cad-browser-width'] || 230));
     const pane = element({ after() {}, getBoundingClientRect: () => ({ left: 10, right: 10 + width(), width: width() }) });
-    browserEdge(stage, pane, { ResizeObserver });
+    browserEdge(stage, pane, { ResizeObserver, ...options });
     const say = (type, more) => edge.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { button: 0, pointerId: 1, ...more }));
     return { stage, width, say, drag(from, to) { say('pointerdown', { clientX: from }); say('pointermove', { clientX: to }); say('pointerup', { clientX: to }); } };
 }
@@ -82,4 +81,18 @@ test('works with nowhere to keep it, or nonsense there', () => {
     const one = setUp();
     one.drag(240, 300);
     assert.equal(one.width(), 290);
+});
+
+test("a board's lists keep a width of their own, the same in each of its views", () => {
+    const key = 'caca-board-side-width';
+    const board = setUp({ key });
+    board.drag(240, 340);
+    assert.deepEqual([...store], [[key, '330']]);
+    assert.equal(setUp().width(), 230);
+    // The schematic of the same board, opened after it.
+    store.clear();
+    const sheets = setUp({ key, stage: board.stage });
+    assert.equal(sheets.width(), 330);
+    sheets.say('dblclick');
+    assert.deepEqual([board.width(), store.size], [230, 0]);
 });

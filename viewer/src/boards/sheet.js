@@ -1,4 +1,5 @@
 import { decorate, el } from '../dom.js';
+import { caretOf, unfold } from '../tree.js';
 import { compileSheet } from './compile.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, plural, ruler, searchList, tabbed, toggle } from './parts.js';
@@ -17,19 +18,17 @@ function boundsOf(sheet) {
     return hasArea(all) ? all : { minX: 0, minY: 0, maxX: 100, maxY: 100 };
 }
 
-// Each sheet followed by the sheets placed on it, with how deep each is.
-function inTree(sheets) {
-    const out = [];
+// The top sheets, each with the sheets placed on it in `under`, and so on down.
+export function inTree(sheets) {
     const seen = new Set();
-    const walk = (parent, depth) => sheets.forEach((sheet, k) => {
-        if (sheet.parent !== parent || seen.has(k)) return;
+    const walk = (parent) => sheets.flatMap((sheet, k) => {
+        if (sheet.parent !== parent || seen.has(k)) return [];
         seen.add(k);
-        out.push({ k, depth });
-        walk(k, depth + 1);
+        return [{ k, under: walk(k) }];
     });
-    walk(-1, 0);
-    sheets.forEach((sheet, k) => { if (!seen.has(k)) out.push({ k, depth: 0 }); });
-    return out;
+    const top = walk(-1);
+    sheets.forEach((sheet, k) => { if (!seen.has(k)) top.push({ k, under: [] }); });
+    return top;
 }
 
 export function sheetPane(host, { schematic, colours, icons, signal }) {
@@ -66,7 +65,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
 
     const ground = space(canvas, {
         signal,
-        left: () => (side.offsetWidth && side.offsetWidth < host.clientWidth * 0.45 ? side.offsetWidth + 8 : 0),
+        side,
         look: () => ({
             surface,
             bounds,
@@ -100,10 +99,11 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
             tape.turn(false);
             ground.renew();
         }
-        for (const [other, row] of rows) {
+        for (const [other, { row, words }] of rows) {
             row.classList.toggle('is-selected', other === k);
-            if (other === k) row.setAttribute('aria-current', 'true'); else row.removeAttribute('aria-current');
+            if (other === k) words.setAttribute('aria-current', 'true'); else words.removeAttribute('aria-current');
         }
+        if (rows.has(k)) unfold(rows.get(k).row);
         up.hidden = sheets[k].parent < 0;
         canvas.setAttribute('aria-label', `The sheet ${sheets[k].name}`);
         // A net stays lit from sheet to sheet.
@@ -172,18 +172,25 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
     // ---- the list ----
 
     function sheetList(body) {
-        const list = el('ul', 'cad-tree');
-        for (const { k, depth } of inTree(sheets)) {
-            const item = el('li');
-            const row = el('button', 'cad-row cad-board-row', sheets[k].name);
-            row.type = 'button';
-            row.style.setProperty('--depth', depth);
-            row.addEventListener('click', () => open(k));
-            rows.set(k, row);
-            item.append(row);
-            list.append(item);
-        }
-        body.append(list);
+        const fill = (list, nodes) => {
+            for (const { k, under } of nodes) {
+                const { name } = sheets[k];
+                const item = el('li', 'cad-node');
+                const row = el('div', 'cad-row');
+                const words = el('button', 'cad-name cad-board-only', name);
+                words.type = 'button';
+                words.title = name;
+                words.addEventListener('click', () => open(k));
+                row.append(caretOf(item, name, icons.tree.caret), words);
+                item.append(row);
+                if (under.length) item.append(fill(el('ul', 'cad-children'), under));
+                else item.classList.add('is-leaf');
+                rows.set(k, { row, words });
+                list.append(item);
+            }
+            return list;
+        };
+        body.append(fill(el('ul', 'cad-tree'), inTree(sheets)));
         for (const note of schematic.notes) body.append(el('p', 'cad-note', note));
     }
     const symbolRows = sheets.flatMap((sheet, k) => sheet.symbols.map((symbol, n) => ({ id: `${k}/${n}`, name: symbol.ref, note: symbol.value ?? '', go: () => goTo(k, n) })))

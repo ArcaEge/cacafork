@@ -104,7 +104,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
 
     const ground = space(canvas, {
         signal,
-        left: () => (side.offsetWidth && side.offsetWidth < host.clientWidth * 0.45 ? side.offsetWidth + 8 : 0),
+        side,
         look: () => ({
             surface,
             bounds,

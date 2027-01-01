@@ -1,5 +1,24 @@
 import { button, el } from './dom.js';
 
+// The arrow that opens and closes `item`, a .cad-node, over its .cad-children.
+export function caretOf(item, label, icon, open = true) {
+    const caret = button('cad-caret', icon, open ? `Collapse ${label}` : `Expand ${label}`);
+    caret.addEventListener('click', () => {
+        const isOpen = item.classList.toggle('is-open');
+        caret.title = `${isOpen ? 'Collapse' : 'Expand'} ${label}`;
+        caret.setAttribute('aria-label', caret.title);
+    });
+    item.classList.toggle('is-open', open);
+    return caret;
+}
+
+// Opens what a row is in.
+export function unfold(row) {
+    for (let node = row.closest('.cad-node').parentElement.closest('.cad-node'); node; node = node.parentElement.closest('.cad-node')) {
+        if (!node.classList.contains('is-open')) node.querySelector('.cad-caret').click();
+    }
+}
+
 // The rows of the parts list, drawn with a set of icons.
 export function treeEntries(icons) {
     // One entry: a caret when it has children, a switch when it can
@@ -9,14 +28,7 @@ export function treeEntries(icons) {
         const item = el('li', 'cad-node');
         const row = el('div', 'cad-row');
         const children = el('ul', 'cad-children');
-        const caret = button('cad-caret', icons.tree.caret, open ? `Collapse ${label}` : `Expand ${label}`);
-        caret.addEventListener('click', () => {
-            const isOpen = item.classList.toggle('is-open');
-            caret.title = `${isOpen ? 'Collapse' : 'Expand'} ${label}`;
-            caret.setAttribute('aria-label', caret.title);
-        });
-        item.classList.toggle('is-open', open);
-        row.append(caret);
+        row.append(caretOf(item, label, icons.tree.caret, open));
 
         // Puts the bulb right after something else showed or hid the object.
         let sync = () => {};
@@ -63,9 +75,7 @@ export function treeEntries(icons) {
     // Shows a row that may be folded away or scrolled out of sight: opens what it
     // is in, and scrolls the list, never the page, to put it in the middle.
     function reveal(row) {
-        for (let node = row.closest('.cad-node').parentElement.closest('.cad-node'); node; node = node.parentElement.closest('.cad-node')) {
-            if (!node.classList.contains('is-open')) node.querySelector('.cad-caret').click();
-        }
+        unfold(row);
         const pane = row.closest('.cad-browser');
         // Folded up itself, it is left so.
         if (!pane?.querySelector('details').open) return;

@@ -30,7 +30,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up
 - `round.js`: round faces with more sides than the file gives them, which unc's `rounded` works out. Files stop at about 24 sides a turn, where a shaft can seem to touch a hole that it has room in. A tenth of a second of it is done before the design is first drawn, and the rest in short turns after, what is seen first. A design gets 1.5 million triangles more at most, a phone 300,000. The design that unc gave isn't changed, so exports are the same
 - `turn.js`: how the mouse, a finger and the view cube turn the 3D view, and the turn to a side of it. three.js's OrbitControls only pans and zooms, as it stops at the top and the bottom
-- `browser-edge.js`: the right edge of the browser, which drags
+- `browser-edge.js`: the right edge of the browser and of a board's lists, which drags
 - `outlines.js`: the lines down the sides of round faces, in wireframe
 - `ease.js`: a view that zooms by itself, smoothly
 - `centre.js`: the point a drag turns the view around, chosen as it starts
