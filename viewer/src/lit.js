@@ -2,25 +2,31 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
+import { placeOf } from './surfaces.js';
 
-// What the pointer is on, lit up: white with a dark rim. What is selected and
-// every gap has a colour, so without one it is taken for none of them, also by
-// someone who sees few colours, and the one or the other stands out from a body
-// and a page of any shade.
+// What the pointer is on, lit up: a little lighter, with a white outline that
+// has a dark rim. What is selected and every gap has a colour, so without one it
+// is taken for none of them, also by someone who sees few colours, and the one or
+// the other stands out from a body and a page of any shade.
 
+// How much of the white a face gets, and where there are colours to be read
+// through it.
+const FILL = 0.22;
+const FAINT = 0.12;
+// How wide lines are, in pixels: an edge, a face's outline and a body's edges.
+const [EDGE, OUTLINE, ALL] = [3, 1.5, 1.2];
 // With more pieces of edge than this the lines are thin, and drawn from what is
 // on the graphics card already.
 const MANY = 60_000;
 // A face of more triangles than this has no rim, which would take a while.
 const BIG = 60_000;
 
-// The pieces of a face's outline, as numbers: the sides that only one of its
+// The pieces of a surface's outline, as numbers: the sides that only one of its
 // triangles (a flat list of corners) has.
 export function rimOf(corners) {
     const ids = new Map();
     const idAt = (k) => {
-        // (Corners that meet are the same to the last bit.)
-        const place = corners[k] * 0.7548776662466927 + corners[k + 1] * 0.5698402909980532 + corners[k + 2] * 0.4301597090019468;
+        const place = placeOf(corners, k);
         if (!ids.has(place)) ids.set(place, ids.size);
         return ids.get(place);
     };
@@ -48,13 +54,13 @@ export function litUp(scene, paint) {
     // Kept, so that what is lit next needs nothing compiled. A hair in front of
     // the face it is on.
     const ahead = { transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
-    const fill = paint(new THREE.MeshBasicMaterial({ ...ahead, opacity: 0.55, side: THREE.DoubleSide }), 'lit');
+    const fill = paint(new THREE.MeshBasicMaterial({ ...ahead, opacity: FILL, side: THREE.DoubleSide }), 'lit');
     const thin = paint(new THREE.LineBasicMaterial({ ...ahead }), 'lit');
     // Seen where they are, or through what is in front, and narrower where they
     // are all of a body's.
     const pair = (wide, depthTest) => [['litRim', wide * 2], ['lit', wide]]
         .map(([colour, linewidth]) => paint(new LineMaterial({ ...ahead, linewidth, depthTest }), colour));
-    const [lines, through, narrow, hidden] = [pair(3, true), pair(3, false), pair(1.8, true), pair(1.8, false)];
+    const [lines, through, narrow, hidden] = [pair(OUTLINE, true), pair(EDGE, false), pair(ALL, true), pair(ALL, false)];
     const wides = [...lines, ...through, ...narrow, ...hidden];
     const dots = [['litRim', 13], ['lit', 9]].map(([colour, size]) => paint(new THREE.PointsMaterial({ size, sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false }), colour));
     const materials = [fill, thin, ...wides];
@@ -123,7 +129,7 @@ export function litUp(scene, paint) {
         show(lit, toModel, plane, faint = false) {
             clear();
             if (!lit) return;
-            fill.opacity = faint ? 0.15 : 0.55;
+            fill.opacity = faint ? FAINT : FILL;
             // (A sketch or plane isn't cut away.)
             const planes = plane && (lit.meshes || lit.segments) ? [plane] : [];
             for (const material of materials) {

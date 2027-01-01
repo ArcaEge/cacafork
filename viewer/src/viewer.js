@@ -27,6 +27,7 @@ import { shading } from './shade.js';
 import { spaceMouse } from './spacemouse/index.js';
 import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
+import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
@@ -860,7 +861,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const under = cut.plane && raycaster.intersectObjects(meshes, false).find(kept);
             const seen = under && isInside(under) ? near.filter(({ point }) => Math.abs(cut.plane.distanceToPoint(point)) < perPixel * 6) : near;
             const sight = new THREE.Raycaster();
-            const hit = seen.slice(0, 24).find(({ point }) => {
+            const hit = seen.filter((one) => !isSeam(one)).slice(0, 24).find(({ point }) => {
                 const distance = point.distanceTo(camera.position);
                 if (camera.isOrthographicCamera) sight.set(point.clone().addScaledVector(view, -distance), view);
                 else sight.set(camera.position, point.clone().sub(camera.position).normalize());
@@ -872,9 +873,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
             const { starts } = hit.object.userData;
             const position = hit.object.geometry.attributes.position;
-            const segment = hit.index / 2;
-            let curve = 0;
-            while (curve + 1 < starts.length && starts[curve + 1] <= segment) curve++;
+            const curve = partAt(starts, hit.index / 2);
             const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
             const matrix = toModel(hit.object);
             const { pick, ends } = sameCurve([hit.object, curve, position, ...matrix.elements], () => curveOf(hit.object, curve, starts[curve], end, matrix));
@@ -882,6 +881,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 const [x, y] = toScreen(point, rect);
                 return Math.hypot(x - event.clientX, y - event.clientY) < 9;
             }) || pick;
+        }
+        // Whether an edge only divides a surface in two, like a cylinder that
+        // its program keeps as two halves. The surface is picked there.
+        function isSeam({ object, index }) {
+            const mesh = object.parent.children.find((one) => one.userData.body);
+            return Boolean(mesh?.userData.faceStarts?.length) && surfacesOn(mesh).isSeam(partAt(object.userData.starts, index / 2));
         }
         // An edge or curve to measure, and its two ends.
         const sameCurve = remembered();
@@ -912,20 +917,23 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (hit && isInside(hit)) return null;
             const starts = hit?.object.userData.faceStarts;
             if (!starts || !starts.length) return null;
-            let face = 0;
-            while (face + 1 < starts.length && starts[face + 1] <= hit.faceIndex) face++;
+            const faces = surfacesOn(hit.object).facesWith(partAt(starts, hit.faceIndex));
             const matrix = toModel(hit.object);
-            return sameFace([hit.object, face, hit.object.geometry.attributes.position, ...matrix.elements], () => faceOf(hit.object, face, matrix));
+            return sameFace([hit.object, ...faces, hit.object.geometry.attributes.position, ...matrix.elements], () => faceOf(hit.object, faces, matrix));
         }
-        // A face to measure, or null where nothing can be said of it.
+        // A surface to measure, which can be several of a body's faces, or null
+        // where nothing can be said of it.
         const sameFace = remembered();
-        function faceOf(object, face, matrix) {
+        function faceOf(object, faces, matrix) {
+            const [face] = faces;
             const { position } = object.geometry.attributes;
             const { faceStarts: starts, surfaces, label } = object.userData;
-            const end = face + 1 < starts.length ? starts[face + 1] : position.count / 3;
             const corner = (v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(matrix);
             const triangles = [];
-            for (let t = starts[face]; t < end; t++) triangles.push(new THREE.Triangle(corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)));
+            for (const one of faces) {
+                const end = one + 1 < starts.length ? starts[one + 1] : position.count / 3;
+                for (let t = starts[one]; t < end; t++) triangles.push(new THREE.Triangle(corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)));
+            }
             const found = measure.describeFace(triangles.map((t) => [t.a.toArray(), t.b.toArray(), t.c.toArray()]));
             if (!found) return null;
             const { area } = found;

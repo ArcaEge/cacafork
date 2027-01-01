@@ -1204,7 +1204,7 @@ describe('the look', () => {
             await page.mouse.up();
             const selected = await shot();
             const { count, alike, lighter } = await changed(bare, lit, selected);
-            assert.ok(count > 5000 && lighter > 20, `${count} pixels, ${lighter} lighter`);
+            assert.ok(count > 5000 && lighter > 8, `${count} pixels, ${lighter} lighter`);
             assert.ok(alike > 0.8, `only ${alike} of them is what was selected`);
             await page.keyboard.press('Escape');
         }

@@ -23,6 +23,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `markup.js`, `icons.js`, `theme.js`, `light.js`, `shade.js`, `section.js`: its parts, icons, 3D colours, lighting, the darkening of corners and the face a section leaves
 - `early.js`: the parts of a big STEP file that are ready, or a big CATIA part's own rough mesh, drawn while the rest is read
 - `boards/`: circuit boards, see below. Loaded when one is opened
+- `surfaces.js`: which of a body's faces are one surface, so that a cylinder is picked whole
 - `pointing.js`, `lit.js`: the pointer in the 3D view, and what lights up under it. A click and the light ask the same `aim()` in `viewer.js`, so a new thing to click lights up once `aim()` gives it. It looks once a frame at most, less often where looking takes long, and draws only when something else is under the pointer
 - `up.js`: the turn that stands a design up, whichever axis is up in it, and what the up button goes through
 - `gaps.js`: the gaps between parts, in colour and as labels. unc's `measure.clearances` gives them as it finds them, and what came since the last quarter of a second becomes one mesh. Two parts by themselves are measured twice: their sides first, and then their colours, which take longer
