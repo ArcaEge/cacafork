@@ -1130,16 +1130,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                     rows.push(['Size', `${[size.x, size.y, size.z].map((v) => grouped(v * 10, 1)).join(' \u00d7 ')} mm`, 'Of the lines shown, along X, Y and Z']);
                 }
                 rows.push(...(design.details || []).map(([label, value]) => [label, value]));
-                showSheet({ icon: icons.tree.component, title: 'Properties', name: design.name || design.rootName || 'Design', rows, note: 'Read-only.' });
+                showSheet({ icon: icons.tree.component, title: 'Properties', name: design.name || design.rootName || 'Design', rows });
                 return;
             }
             const meshOf = new Map(shown.map(({ body, object }) => [body, object.children[0].geometry]));
             const { volume, area, grams, density, closed, exact, size } = design.properties(shown.map(({ body }) => body), (body) => massOf(meshOf.get(body)));
+            // A hidden Fusion body is drawn from its exact shape, not a display mesh.
+            const source = shown.every(({ body }) => body.fromBrep) ? 'the triangles drawn from its exact shape' : 'the display mesh';
             const rows = [];
             if (!one) rows.push(['Bodies', String(shown.length), 'Only the bodies that are shown']);
             if (closed && grams !== null) rows.push(['Mass', `${grouped(grams, 3)} g`, 'Volume times the physical material\'s density']);
             rows.push(['Volume', closed ? `${grouped(volume * 1000, 2)} mm\u00b3` : 'open mesh',
-                !closed ? 'A body here isn\'t closed' : exact ? `${app.name}'s own volume` : 'From the display mesh']);
+                !closed ? 'A body here isn\'t closed' : exact ? `${app.name}'s own volume` : `From ${source}, so curved faces make it a little smaller than ${app.name}'s`]);
             rows.push(['Area', `${grouped(area * 100, 2)} mm\u00b2`, `${app.name}'s own surface area where the file names the body, else the display mesh's`]);
             const materials = [...new Set(shown.map(({ body }) => body.material).filter(Boolean))].join(', ');
             if (materials) rows.push(['Material', materials]);
@@ -1161,11 +1163,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 rows.push(['Izz', kgmm2(i.zz), 'Round Z']);
             }
             if (one) rows.push(['Faces', String(one.body.faceStarts?.length || 0)]);
-            const fromMesh = [exact ? null : 'Volume', grams !== null && !exact ? 'mass' : null, 'size'].filter(Boolean);
-            // A hidden Fusion body is drawn from its exact shape, not a display mesh.
-            const source = shown.every(({ body }) => body.fromBrep) ? 'the triangles drawn from its exact shape' : 'the display mesh';
-            showSheet({ icon: one ? icons.tree.body : icons.tree.component, title: 'Properties', name: one ? one.name : (design.name || design.rootName || 'Design'),
-                rows, note: `Read-only. ${fromMesh.join(', ').replace(/^./, (c) => c.toUpperCase())} ${fromMesh.length > 1 ? 'come' : 'comes'} from ${source}${exact ? '' : `, so curved faces make ${fromMesh.length > 1 ? 'them' : 'it'} a little smaller than ${app.name}'s`}.` });
+            showSheet({ icon: one ? icons.tree.body : icons.tree.component, title: 'Properties', name: one ? one.name : (design.name || design.rootName || 'Design'), rows });
         }
         const tree = el('ul', 'cad-tree');
         const root = entry({
@@ -1223,8 +1221,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                             const label = (formula ? '' : parameter.name) || parameter.role || '';
                             return [label ? `${label} \u00b7 ${parameter.step.name}` : parameter.step.name,
                                 formula ? `${parameter.expression} ${parameter.name}` : parameter.expression, parameter.label];
-                        }),
-                    note: 'Read-only, as saved. Hover a row for details.' }),
+                        }) }),
                 selectTitle: 'List every parameter in the design' })).item);
         };
         if (design.timeline) listParameters(design.timeline);
@@ -3177,8 +3174,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         }
         const notes = [];
         if (lit) notes.push('Lit up in the canvas.');
-        notes.push(app.featureNote(step));
-        body.append(el('p', 'cad-dialog-note', notes.join(' ')));
+        if (app.featureNote) notes.push(app.featureNote(step));
+        if (notes.length) body.append(el('p', 'cad-dialog-note', notes.join(' ')));
         dialog.replaceChildren(head, body);
         dialog.hidden = false;
     }
