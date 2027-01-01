@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { filled } from '../viewer/src/section.js';
+import { filled, stepsBehind } from '../viewer/src/section.js';
 
 const loop = (...points) => points.flatMap((p, k) => [...p, ...points[(k + 1) % points.length]]);
 const area = (corners) => {
@@ -29,6 +29,16 @@ describe('the face a section leaves', () => {
     });
     it('keeps to one strip where nothing changes', () => {
         assert.equal(filled(loop([0, 0], [4, 0], [4, 3], [0, 3])).length, 12);
+    });
+    it('puts the smaller of two that overlap in front, whatever order they come in', () => {
+        const at = (x, y, size) => ({ area: size * size, box: [x, y, x + size, y + size] });
+        // A plate, two gears on it, a pin through each, and a block beside them.
+        const [plate, one, two, pin, other, beside] = [at(0, 0, 100), at(0, 0, 30), at(40, 0, 40), at(10, 10, 5), at(55, 10, 5), at(100, 0, 20)];
+        assert.deepEqual(stepsBehind([plate, one, two, pin, other, beside]), [2, 1, 1, 0, 0, 0]);
+        assert.deepEqual(stepsBehind([pin, beside, two, other, one, plate]), [0, 0, 1, 0, 1, 2]);
+        // Two that are the same still have an order.
+        assert.deepEqual(stepsBehind([pin, pin]), [0, 1]);
+        assert.deepEqual(stepsBehind([]), []);
     });
     it('has nothing to fill without lines', () => assert.deepEqual(filled([]), []));
 });

@@ -44,6 +44,27 @@ if (!gl_FrontFacing && uFill > 0.5) gl_FragColor = vec4(cutFill, 1.0);`;
 // angle, and how far apart they are.
 const LAYS = [[0.25, 1], [0.75, 1], [0.25, 0.65], [0.75, 0.65], [0.25, 1.5], [0.75, 1.5]].map(([turn, apart]) => new THREE.Vector2(turn * Math.PI, apart));
 
+// Where parts overlap, like a pin through a gear with no hole in it, their faces
+// are in one place, and which one shows would change from pixel to pixel. The
+// smaller is in front. Given each face's { area, box }, its box as [left, low,
+// right, high], this gives how many steps each is behind those.
+export function stepsBehind(faces) {
+    const order = faces.map((_, k) => k).sort((a, b) => faces[a].area - faces[b].area || a - b);
+    const steps = new Array(faces.length).fill(0);
+    order.forEach((k, n) => {
+        const [left, low, right, high] = faces[k].box;
+        for (let before = 0; before < n; before++) {
+            const { box } = faces[order[before]];
+            if (steps[order[before]] >= steps[k] && box[0] < right && box[2] > left && box[1] < high && box[3] > low) steps[k] = steps[order[before]] + 1;
+        }
+    });
+    return steps;
+}
+// One step, in the least differences in depth that the graphics card tells apart,
+// and the most of them, so that none ends up behind something else.
+const STEP = 4;
+const MOST_STEPS = 50;
+
 export function cutFace(three, paint) {
     const uniforms = {
         uCut: { value: new THREE.Vector4() }, uAcross: { value: new THREE.Vector3() }, uAlong: { value: new THREE.Vector3() },
@@ -62,13 +83,13 @@ export function cutFace(three, paint) {
         for (const face of faces.children) { face.geometry.dispose(); face.material.dispose(); }
         faces.clear();
     }
-    function faceOf(mesh, nth, positions) {
+    function faceOf(mesh, nth, positions, behind) {
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
         const tint = mesh.geometry.attributes.color;
         const face = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
             side: THREE.DoubleSide, toneMapped: false,
-            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 + STEP * Math.min(behind, MOST_STEPS),
             uniforms: {
                 ...uniforms, uLay: { value: layOf(nth) },
                 // A body with a colour for each of its faces is cut in its first.
@@ -119,6 +140,7 @@ export function cutFace(three, paint) {
             drawn = now;
             clearFaces();
             const every = [];
+            const found = [];
             const base = normal.clone().multiplyScalar(-constant);
             for (const [mesh, nth] of meshes) {
                 const points = crossings(mesh, plane);
@@ -132,13 +154,25 @@ export function cutFace(three, paint) {
                 }
                 const corners = filled(flat);
                 const positions = new Float32Array(corners.length / 2 * 3);
+                const box = [Infinity, Infinity, -Infinity, -Infinity];
+                let area = 0;
+                for (let k = 0; k < corners.length; k += 6) {
+                    const [ax, ay, bx, by, cx, cy] = corners.slice(k, k + 6);
+                    area += Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2;
+                    box[0] = Math.min(box[0], ax, bx, cx);
+                    box[1] = Math.min(box[1], ay, by, cy);
+                    box[2] = Math.max(box[2], ax, bx, cx);
+                    box[3] = Math.max(box[3], ay, by, cy);
+                }
                 for (let k = 0, n = 0; k < corners.length; k += 2) {
                     positions[n++] = base.x + across.x * corners[k] + along.x * corners[k + 1];
                     positions[n++] = base.y + across.y * corners[k] + along.y * corners[k + 1];
                     positions[n++] = base.z + across.z * corners[k] + along.z * corners[k + 1];
                 }
-                faces.add(faceOf(mesh, nth, positions));
+                found.push({ mesh, nth, positions, area, box });
             }
+            const behind = stepsBehind(found);
+            found.forEach(({ mesh, nth, positions }, k) => faces.add(faceOf(mesh, nth, positions, behind[k])));
             outline.visible = every.length > 0;
             if (!every.length) return;
             outline.geometry.dispose();
