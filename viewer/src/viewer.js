@@ -16,7 +16,7 @@ import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
 import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
-import { litUp } from './lit.js';
+import { dotMaterials, litUp } from './lit.js';
 import { piecesNear } from './picking.js';
 import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
@@ -750,13 +750,15 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             return samePart([there.length, ...all.flatMap((mesh) => [mesh, mesh.geometry.attributes.position, ...mesh.matrixWorld.elements])], () => ({ meshes: all, hidden: !there.length }));
         }
         const glow = litUp(three, paint);
-        cleanups.push(() => glow.dispose());
+        // What is measured.
+        const measured = litUp(three, paint, { picked: true });
+        cleanups.push(() => { glow.dispose(); measured.dispose(); });
         let lighting = false;
         const pointer = pointing({
             element: renderer.domElement, aim, signal: stop.signal,
             light(lit, drawing) {
                 model.updateMatrixWorld(true);
-                glow.show(lit, toModel, cut.plane, gaps.on);
+                glow.show(lit, toModel, gaps.on);
                 if (drawing) return;
                 lighting = true;
                 render();
@@ -773,7 +775,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // How the design was last seen, to tell when that changes.
         let sight = [];
         beforeRender.push(() => {
-            glow.place(renderer, model);
+            glow.place(renderer, model, cut.plane);
+            measured.place(renderer, model, cut.plane);
             if (lighting) return;
             camera.updateMatrixWorld();
             const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...model.matrixWorld.elements];
@@ -954,33 +957,16 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             return { type, area, normal, centre, triangles, segments, surface, label, key: `${object.uuid} face ${face}`, object };
         }
 
-        function mark(pick) {
-            if (pick.triangles) {
-                const geometry = new THREE.BufferGeometry().setFromPoints(pick.triangles.flatMap((t) => [t.a, t.b, t.c]));
-                const face = new THREE.Mesh(geometry, paint(new THREE.MeshBasicMaterial({
-                    transparent: true, opacity: 0.45, depthTest: false, side: THREE.DoubleSide,
-                }), 'measured'));
-                face.renderOrder = 19;
-                marks.add(face);
-                return;
-            }
-            if (pick.type === 'Point') {
-                marks.add(dots([pick.point], 'measured'));
-                return;
-            }
-            const geometry = new THREE.BufferGeometry().setFromPoints(pick.segments.flat());
-            const line = new THREE.LineSegments(geometry, paint(new THREE.LineBasicMaterial({ depthTest: false }), 'measured'));
-            line.renderOrder = 20;
-            marks.add(line);
-            // A one-pixel line is easy to miss, so its ends get dots too.
-            if (pick.type !== 'Circle') marks.add(dots([pick.segments[0][0], pick.segments[pick.segments.length - 1][1]], 'measured'));
-        }
-
-        function dots(points, color) {
-            const object = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points),
-                paint(new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, depthTest: false }), color));
-            object.renderOrder = 21;
-            return object;
+        // The ends of the line between two picks.
+        const ends = dotMaterials(paint, 'between');
+        cleanups.push(() => ends.forEach((material) => material.dispose()));
+        function dots(points) {
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            return ends.map((material, k) => {
+                const object = new THREE.Points(geometry, material);
+                object.renderOrder = 27 + k;
+                return object;
+            });
         }
 
         const areaText = (squareCentimetres) => `${(squareCentimetres * 100).toFixed(2)} mm\u00b2`;
@@ -1031,21 +1017,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             rows.push(...['\u0394X', '\u0394Y', '\u0394Z'].map((label, k) => [label, lengthText(Math.abs(delta[k]))]));
             if (angle !== null) rows.push(['Angle', degrees(angle)]);
             if (centreToCentre !== null) rows.push(['Centre to Centre', lengthText(centreToCentre)]);
-            if (gap > 0) marks.add(lineBetween(pair.map(vector)), dots(pair.map(vector), 'between'));
+            if (gap > 0) marks.add(lineBetween(pair.map(vector)), ...dots(pair.map(vector)));
             return rows;
         }
 
         function lineBetween(pair) {
             const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pair),
                 paint(new THREE.LineBasicMaterial({ depthTest: false }), 'between'));
-            line.renderOrder = 22;
+            line.renderOrder = 26;
             return line;
         }
 
         function setPicks(next) {
             picks = next;
             marks.clear();
-            picks.forEach(mark);
+            measured.show(picks, toModel);
             const head = el('div', 'cad-dialog-head');
             const title = el('span', 'cad-dialog-title');
             title.append(el('span', '', 'MEASURE'));

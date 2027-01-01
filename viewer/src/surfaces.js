@@ -12,7 +12,7 @@ const FLAT = 0.9997;
 const WIDER = 2.5;
 // A mesh of more triangles than this stays as it is: looking through it would
 // hold the page up. So does a surface of more, which would take as long to light.
-const MOST = 300_000;
+const MOST = 200_000;
 const MOST_LIT = 60_000;
 
 // Which part, by where each starts, the `k`th thing is in.

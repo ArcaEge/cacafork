@@ -206,12 +206,45 @@ test('bodies light up with their own corners, and one that is hidden as an outli
     const glow = litUp(scene, (material) => material);
     const [group] = scene.children;
     const where = (one) => one.matrixWorld;
-    glow.show({ meshes: [mesh], hidden: false }, where, null);
+    glow.show({ meshes: [mesh], hidden: false }, where);
     assert.equal(group.children.length, 3);
     assert.equal(group.children[0].geometry.attributes.position, before);
-    glow.show({ meshes: [mesh], hidden: true }, where, null);
+    glow.show({ meshes: [mesh], hidden: true }, where);
     assert.deepEqual(group.children.map(({ isLineSegments2 }) => Boolean(isLineSegments2)), [true, true]);
-    glow.show(null, where, null);
+    glow.show(null, where);
     assert.equal(group.children.length, 0);
     assert.equal(mesh.geometry.attributes.position, before);
+});
+
+test('what is measured has the shapes that were lit, in its own colour', () => {
+    const scene = new THREE.Scene();
+    const paint = (material, name) => { material.userData.theme = name; return material; };
+    const [glow, measured] = [litUp(scene, paint), litUp(scene, paint, { picked: true })];
+    const [lit, kept] = scene.children;
+    const a = new THREE.Vector3(0, 0, 0);
+    const b = new THREE.Vector3(1, 0, 0);
+    const face = { type: 'Plane', triangles: [new THREE.Triangle(a, b, new THREE.Vector3(0, 1, 0))], segments: [[a, b]] };
+    const edge = { type: 'Line', segments: [[a, b]] };
+    const point = { type: 'Point', point: a, segments: [[a, a]] };
+    const where = (one) => one.matrixWorld;
+    const shapes = (group) => group.children.map(({ type, material: { linewidth, size, depthTest } }) => [type, linewidth, size, depthTest]);
+    const colours = (group) => [...new Set(group.children.map(({ material }) => material.userData.theme))].sort();
+    for (const pick of [face, edge, point]) {
+        glow.show(pick, where);
+        measured.show([pick], where);
+        assert.deepEqual(shapes(kept), shapes(lit));
+        assert.deepEqual([colours(lit), colours(kept)], [['lit', 'litRim'], ['litRim', 'measured']]);
+    }
+    measured.show([face, point], where);
+    assert.equal(kept.children.length, 5);
+    measured.show([], where);
+    assert.equal(kept.children.length, 0);
+    // A section cuts both away, and lets them be again.
+    const plane = new THREE.Plane();
+    const renderer = { getSize() {} };
+    measured.show([face], where);
+    measured.place(renderer, scene, plane);
+    assert.deepEqual(kept.children[0].material.clippingPlanes, [plane]);
+    measured.place(renderer, scene);
+    assert.deepEqual(kept.children[0].material.clippingPlanes, []);
 });
