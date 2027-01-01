@@ -235,6 +235,11 @@ test('what is measured has the shapes that were lit, in its own colour', () => {
         assert.deepEqual(shapes(kept), shapes(lit));
         assert.deepEqual([colours(lit), colours(kept)], [['lit', 'litRim'], ['litRim', 'measured']]);
     }
+    // An edge looks as a face's outline does.
+    glow.show(face, where);
+    const outline = shapes(lit).slice(1);
+    glow.show(edge, where);
+    assert.deepEqual(shapes(lit), outline);
     measured.show([face, point], where);
     assert.equal(kept.children.length, 5);
     measured.show([], where);

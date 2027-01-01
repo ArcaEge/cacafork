@@ -16,8 +16,9 @@ import { placeOf } from './surfaces.js';
 const FILL = 0.22;
 const FAINT = 0.12;
 const PICKED = 0.34;
-// How wide lines are, in pixels: an edge, a face's outline and a body's edges.
-const [EDGE, OUTLINE, ALL] = [3, 1.5, 1.2];
+// How wide lines are, in pixels: an edge or a face's outline, and all of a body's
+// edges.
+const [OUTLINE, ALL] = [1.5, 1.2];
 // With more pieces of edge than this the lines are thin, and drawn from what is
 // on the graphics card already.
 const MANY = 60_000;
@@ -82,7 +83,7 @@ export function litUp(scene, paint, { picked = false } = {}) {
     // are all of a body's.
     const pair = (wide, depthTest) => [['litRim', wide * 2], [white, wide]]
         .map(([colour, linewidth]) => paint(new LineMaterial({ ...ahead, linewidth, depthTest }), colour));
-    const [lines, through, narrow, hidden] = [pair(OUTLINE, true), pair(EDGE, false), pair(ALL, true), pair(ALL, false)];
+    const [lines, through, narrow, hidden] = [pair(OUTLINE, true), pair(OUTLINE, false), pair(ALL, true), pair(ALL, false)];
     const wides = [...lines, ...through, ...narrow, ...hidden];
     const dots = dotMaterials(paint, white);
     const materials = [fill, thin, ...wides];
@@ -123,7 +124,7 @@ export function litUp(scene, paint, { picked = false } = {}) {
             triangles.forEach(({ a, b, c }, t) => [a, b, c].forEach((corner, k) => corner.toArray(corners, t * 9 + k * 3)));
             put(new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(corners, 3)), fill), 0);
             if (triangles.length <= BIG) outline(rimOf(corners), lines);
-        } else outline(segments.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]), through);
+        } else outline(segments.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]), lines);
     }
     // Bodies, each with its edges. What can't be seen has only those, through
     // all that is in front of it.
