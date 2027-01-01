@@ -16,6 +16,7 @@ import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketch
 import { piecesNear } from './picking.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
+import { rounding } from './round.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
 import { spaceMouse } from './spacemouse/index.js';
@@ -2830,6 +2831,12 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         toolbar.observe(tools);
         cleanups.push(() => toolbar.disconnect());
         cleanups.push(() => observer.disconnect());
+        // Round faces with enough sides, for the finished bodies and for those
+        // of the step that the timeline is at.
+        const rounder = { redraw: () => render(), done() { overhang.key = ''; gaps.again(); render(); } };
+        const [finished, rolled] = [rounding(rounder), rounding(rounder)];
+        cleanups.push(() => { finished.stop(); rolled.stop(); });
+        finished.take(everyBody.map(({ object }) => object), isShown);
         resize();
         fit(from?.direction, from?.up);
         spaceMouse(view, stop.signal);
@@ -2853,9 +2860,11 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const later = setTimeout(() => {
                 design.loadHidden({ ahead: true }).then((found) => {
                     if (destroyed || !found) return;
-                    for (const { body, object } of bodyLists.flatMap((list) => list.fill())) {
+                    const fresh = bodyLists.flatMap((list) => list.fill());
+                    for (const { body, object } of fresh) {
                         if (rolledReplaces?.(body)) markRolled(object);
                     }
+                    finished.take(fresh.map(({ object }) => object), isShown);
                     dressed = -1;
                     overhang.key = '';
                     counted();
@@ -2897,6 +2906,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 if (at >= 0) meshes.splice(at, 1);
                 letGo(object);
             }
+            rolled.stop();
             rolledObjects.length = 0;
             earlier = [];
             for (const [object, was] of rolledBodies) {
@@ -2923,6 +2933,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                     earlier.push({ component, body, object });
                     meshes.push(object.children[0]);
                 }
+                rolled.take(rolledObjects, isShown);
             }
             // The new bodies take the current style, section and overhang.
             dressed = -1;

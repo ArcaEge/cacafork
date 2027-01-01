@@ -194,7 +194,9 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
         triangles: mesh.geometry.attributes.position.array,
         matrix: toModel(mesh).elements,
         faceStarts: mesh.userData.faceStarts,
-        faceSurfaces: mesh.userData.surfaces,
+        // (What a file says of a face, or else what was found when it was drawn
+        // rounder.)
+        faceSurfaces: mesh.userData.found?.map((one, k) => mesh.userData.surfaces?.[k] || one) || mesh.userData.surfaces,
     }));
 
     // All that was found since the last time as one mesh, as an assembly can

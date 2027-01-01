@@ -112,8 +112,9 @@ export function cutFace(three, paint) {
             renderer.getSize(outline.material.resolution);
             // A hair behind the cut, so that it isn't cut away itself.
             faces.position.copy(normal).multiplyScalar(height * 2e-4);
-            // The rest is worked out again only when something has moved.
-            const now = [normal.toArray(), constant, ...meshes.map(([mesh]) => `${mesh.id} ${mesh.matrixWorld.elements}`)].join();
+            // The rest is worked out again only when something has moved or is drawn
+            // rounder.
+            const now = [normal.toArray(), constant, ...meshes.map(([mesh]) => `${mesh.id} ${mesh.geometry.attributes.position.count} ${mesh.matrixWorld.elements}`)].join();
             if (now === drawn) return;
             drawn = now;
             clearFaces();
