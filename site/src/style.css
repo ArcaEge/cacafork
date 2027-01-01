@@ -46,9 +46,9 @@ a { color: inherit; text-underline-offset: 3px; }
 /* Beside a kind of file that is only newly read. */
 .beta { flex: none; padding: 0 5px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-2); font-size: 0.75em; line-height: 1.35; vertical-align: 0.08em; }
 .bar-summary { flex: 0 1 auto; overflow: hidden; color: var(--ink-2); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.bar-button { margin-left: auto; }
+#another { margin-left: auto; }
 .bar-theme { display: flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
-.bar-button:is([hidden]) + .bar-theme { margin-left: auto; }
+#another[hidden] + .bar-theme { margin-left: auto; }
 
 .bar-button,
 .bar-theme select {
@@ -62,6 +62,17 @@ a { color: inherit; text-underline-offset: 3px; }
     cursor: pointer;
 }
 .bar-theme select { padding: 3px 4px; }
+.bar-button[aria-expanded="true"] { border-color: var(--red); }
+/* The button for the shortcuts: as tall as the words beside it. It is no use without a
+   keyboard, and in a narrow window there is no room for it. ? still opens the list. */
+.bar-keys { display: none; align-items: center; padding: 3px 7px; }
+.bar-keys::before { content: '\200b'; }
+@media (hover: hover) and (min-width: 481px) {
+    .bar-keys:not([hidden]) { display: inline-flex; }
+    /* Among several files some have no shortcuts. It keeps its place, so that the bar
+       doesn't move from one file to the next. */
+    body:has(.view:not(.is-one, [hidden])) .bar-keys[hidden] { display: inline-flex; visibility: hidden; }
+}
 .bar-button:hover, .bar-theme select:hover { border-color: var(--ink-2); }
 
 /* ---------- the start page: an empty drawing sheet with its title block ---------- */

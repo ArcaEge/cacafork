@@ -337,10 +337,15 @@ describe('circuit boards', () => {
         assert.match(await list.textContent(), /Hide or show the selectedV/);
         await page.keyboard.press('Escape');
         await list.waitFor({ state: 'hidden' });
-        await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+        // The site has the button in the bar at the top, and nowhere else.
+        const button = page.getByRole('button', { name: 'Keyboard shortcuts' });
+        assert.equal(await button.count(), 1);
+        await page.locator('.bar #shortcuts').click();
         await list.waitFor();
-        await page.keyboard.press('Shift+?');
+        await button.click();
         await list.waitFor({ state: 'hidden' });
+        await page.click('#another');
+        assert.equal(await page.locator('#shortcuts').isVisible(), false);
         await done(page);
     });
 

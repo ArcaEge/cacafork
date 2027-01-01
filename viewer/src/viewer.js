@@ -63,7 +63,7 @@ const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) &
 
 // Puts a viewer in `host`, an empty element. docs/using-the-viewer.md lists
 // the options. Returns { destroy() }, which takes it down again.
-export function mount(host, { open, app = FUSION, icons: given, fullPage = true, starting = 'Downloading…', onSummary = () => {} }) {
+export function mount(host, { open, app = FUSION, icons: given, fullPage = true, shortcutsButton, starting = 'Downloading…', onSummary = () => {} }) {
     if (mounted.has(host)) return null;
     mounted.add(host);
     const icons = iconSet(given);
@@ -148,8 +148,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             '?': ['Show or hide this list'],
         },
     };
-    const help = shortcuts({ stage, icon: icons.tools.keyboard, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, ...others.mouse].filter(Boolean) });
-    fullButton.after(help.opener);
+    const help = shortcuts({ stage, tools: fullButton.parentElement, icon: icons.tools.keyboard, own: shortcutsButton, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, ...others.mouse].filter(Boolean) });
     document.addEventListener('keydown', (event) => {
         if (isTyping(event.target)) return;
         if (isAsking(event)) {

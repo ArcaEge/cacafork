@@ -48,7 +48,7 @@ function reader() {
 // `view` which of a project's two halves to show first. `models` is for the parts'
 // 3D models: the page's `partModels`, and `find(path)`, which gives one's entry. The other options are
 // viewer.js's. Returns { destroy() }.
-export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, starting = 'Downloading…', models, onSummary = () => {} }) {
+export function mountBoard(host, { load, what, view = 'board', icons: given, fullPage = true, shortcutsButton, starting = 'Downloading…', models, onSummary = () => {} }) {
     const icons = iconSet(given);
     const stop = new AbortController();
     const { signal } = stop;
@@ -121,8 +121,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
             ...(pane ? [{ title: 'Mouse', keys: pane.mouse }] : []),
         ];
     };
-    const help = shortcuts({ stage, icon: icons.tools.keyboard, groups: keys, signal });
-    tools.append(help.opener);
+    const help = shortcuts({ stage, tools, icon: icons.tools.keyboard, own: shortcutsButton, groups: keys, signal });
     document.addEventListener('keydown', (event) => {
         clicked = false;
         if (isTyping(event.target) || movesBy(event.target, event.key)) return;

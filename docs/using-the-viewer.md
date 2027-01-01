@@ -22,6 +22,7 @@ viewer.destroy();
 | `app` | what to say about the program it comes from. `kindOf(name).app` picks one by file name; `programs.js` lists what one holds, so you can write your own |
 | `icons` | your own icons, see [theming.md](theming.md) |
 | `fullPage` | `false` leaves out the full-page button, for a viewer that is the page already. Its keys then work wherever the pointer is |
+| `shortcutsButton` | a button of your page's that opens the [list of keyboard shortcuts](#keyboard-shortcuts), in place of the one in the toolbar. The viewer shows it, and hides it again when it is destroyed or shows a file that has none |
 | `starting` | the first thing it says, "Downloading…" unless you change it |
 | `onSummary(text)` | told what the design holds ("3 bodies · 12 timeline steps"), for a line of your own |
 
@@ -200,7 +201,7 @@ A zip among the entries that unc didn't open with the rest is listed as a closed
 
 ## Keyboard shortcuts
 
-? opens a list of the keys and mouse moves that work in the view that is open, and so does the keyboard button at the end of the toolbar. ? again, Esc or a click beside it closes it, and what is selected stays so. Like the other keys it works while the pointer is over the viewer, and not while someone types in a field. It is on whichever key the keyboard has it, with Shift or AltGr. On a Mac the list has Cmd and Option for Ctrl and Alt.
+? opens a list of the keys and mouse moves that work in the view that is open, and so does the keyboard button at the end of the toolbar, or your page's own (`shortcutsButton`). caca's own site has it in the bar at the top. ? again, Esc or a click beside it closes it, and what is selected stays so. Like the other keys it works while the pointer is over the viewer, and not while someone types in a field. It is on whichever key the keyboard has it, with Shift or AltGr. On a Mac the list has Cmd and Option for Ctrl and Alt.
 
 The list is made from the keys themselves (`viewer/src/keys.js` says how they are kept), so a new key is given its words where it is given what it does. Text, pictures, sound and video have no keys of the viewer's, and no list.
 

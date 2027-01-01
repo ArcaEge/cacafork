@@ -47,11 +47,12 @@ function keycaps(presses) {
 }
 
 /**
- * Puts the list in `stage`, closed. Gives `opener`, its button for the toolbar, and:
- * `on`, whether it is open; toggle(); close(), which says whether it was; and again(),
- * for when `groups()` has others. `signal` ends it all.
+ * Puts the list in `stage`, closed. Gives `on`, whether it is open; toggle(); close(),
+ * which says whether it was; and again(), for when `groups()` has others. `own` is a
+ * button of the page's to open it with, which shows for as long as there is a list.
+ * Without it there is one in `tools`. `signal` ends it all.
  */
-export function shortcuts({ stage, icon, groups, signal }) {
+export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     const panel = el('div', 'cad-dialog cad-shortcuts');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Keyboard shortcuts');
@@ -66,13 +67,19 @@ export function shortcuts({ stage, icon, groups, signal }) {
     panel.append(head, body);
     stage.append(panel);
 
-    const opener = button('cad-tool cad-shortcuts-open', '', 'Keyboard shortcuts (?)');
-    opener.append(Object.assign(el('span', 'cad-icon'), { innerHTML: icon }));
-    opener.setAttribute('aria-label', 'Keyboard shortcuts');
+    const opener = own ?? button('cad-tool cad-shortcuts-open', '', 'Keyboard shortcuts (?)');
+    if (own) {
+        own.hidden = false;
+        signal.addEventListener('abort', () => { own.hidden = true; own.setAttribute('aria-expanded', 'false'); });
+    } else {
+        opener.append(Object.assign(el('span', 'cad-icon'), { innerHTML: icon }));
+        opener.setAttribute('aria-label', 'Keyboard shortcuts');
+        tools.append(opener);
+    }
     opener.setAttribute('aria-keyshortcuts', '?');
     opener.setAttribute('aria-haspopup', 'dialog');
     opener.setAttribute('aria-expanded', 'false');
-    opener.addEventListener('click', () => toggle());
+    opener.addEventListener('click', () => toggle(), { signal });
 
     // What had the keyboard before, to give it back.
     let before = null;
@@ -128,5 +135,5 @@ export function shortcuts({ stage, icon, groups, signal }) {
     }, { capture: true, signal });
     panel.addEventListener('focusout', ({ relatedTarget: next }) => { if (next && !panel.contains(next) && !opener.contains(next)) close(); });
 
-    return { opener, get on() { return isOn(); }, toggle, close, again() { if (isOn()) fill(); } };
+    return { get on() { return isOn(); }, toggle, close, again() { if (isOn()) fill(); } };
 }
