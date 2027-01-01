@@ -1,6 +1,6 @@
 # Using the viewer
 
-`@arcaege/caca` puts a CAD viewer in an element of your page. It needs `@arcaege/unc` and `three` beside it, and its stylesheet, `@arcaege/caca/viewer.css`.
+`@arcaege/caca` puts a CAD viewer in an element of your page. It needs `@arcaege/unc` (0.2.5 or newer) and `three` beside it, and its stylesheet, `@arcaege/caca/viewer.css`.
 
 ## One design
 

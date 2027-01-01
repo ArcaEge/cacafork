@@ -17,6 +17,6 @@
   "files": ["src", "viewer.css"],
   "scripts": { "prepack": "npm run boards --prefix .." },
   "sideEffects": ["*.css"],
-  "peerDependencies": { "@arcaege/unc": ">=0.1.2", "three": ">=0.164.0" },
+  "peerDependencies": { "@arcaege/unc": ">=0.2.5", "three": ">=0.164.0" },
   "peerDependenciesMeta": { "three": { "optional": true } }
 }
