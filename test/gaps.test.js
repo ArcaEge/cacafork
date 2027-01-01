@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bandOf, gapText, nearSides, rangeText, sideName } from '../viewer/src/gaps.js';
+import { bandOf, gapText, nearSides, rangeText, shared, sideName } from '../viewer/src/gaps.js';
 
 // All in centimetres.
 
@@ -36,4 +36,18 @@ test('sides that are far apart are left out, unless the whole fit is as loose', 
     assert.equal(nearSides(sides(1, 3, 9)).near.length, 2);
     assert.equal(nearSides([]).near.length, 0);
     assert.equal(nearSides(sides(...Array(20).fill(0.1))).near.length, 12);
+});
+
+test('triangles that share a corner keep it once, unless its gap is another', () => {
+    // Two squares' halves, and the second square touches along x = 1 with another gap.
+    const points = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0];
+    const lists = [
+        { points: Float32Array.from(points), gaps: Float32Array.from([0, 0.01, 0.01, -0, 0.01, 0]) },
+        { points: Float32Array.from(points, (v, k) => (k % 3 ? v : v + 1)), gaps: new Float32Array(6).fill(0.02) },
+    ];
+    const { places, corners } = shared(lists);
+    assert.equal(places.length, 8 * 4);
+    const back = [...corners].map((k) => [...places.subarray(k * 4, k * 4 + 4)]);
+    const given = lists.flatMap((one) => [...one.gaps].map((gap, k) => [...one.points.subarray(k * 3, k * 3 + 3), gap + 0]));
+    assert.deepEqual(back, given);
 });

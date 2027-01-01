@@ -12,7 +12,7 @@ import { sheetPane } from './sheet.js';
 // read in a worker (worker.js), and drawn here from the shapes boards/model.ts
 // describes.
 
-const isTyping = (target) => /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable;
+const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !/^(range|checkbox)$/.test(target.type)) || target.isContentEditable;
 
 // The reader, and one answer for each question put to it.
 function reader() {
@@ -111,7 +111,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         let list = null;
         const make = {
             ...(hasBoard && {
-                board: ['Board', (place) => boardPane(place, { board, measures: what !== 'ibom', colours, icons, connect, signal, onPart: (part) => list?.find(part) })],
+                board: ['Board', (place) => boardPane(place, { board, measures: what !== 'ibom', bySide: what === 'ibom', colours, icons, connect, signal, onPart: (part) => list?.find(part) })],
                 solid: ['3D', async (place) => (await import('./solid.js')).solidPane(place, { board, icons, models, signal })],
             }),
             ...(schematic?.sheets.length && { schematic: ['Schematic', (place) => sheetPane(place, { schematic, colours, icons, signal })] }),

@@ -31,6 +31,7 @@ The 3D view takes hex or `rgb()`:
 | `--cad-3d-body`, `--cad-3d-edge`, `--cad-3d-wire` | bodies with no colour of their own, edges, edges in wireframe |
 | `--cad-3d-sketch`, `--cad-3d-plane` | sketches and construction planes |
 | `--cad-3d-picked`, `--cad-3d-measured`, `--cad-3d-between` | the picked step's sketch, what is measured, the gap between two picks |
+| `--cad-3d-lit`, `--cad-3d-lit-rim` | what a click would select, and the line around that. White and black, so that they pass for none of the other colours |
 | `--cad-3d-cut`, `--cad-3d-support`, `--cad-3d-contact` | the outline of a section's cut, overhangs, what rests on the plate |
 | `--cad-3d-overlap`, `--cad-3d-touching`, `--cad-3d-tight`, `--cad-3d-close`, `--cad-3d-loose` | the gap check: parts that overlap, that touch, that are under 0.1 mm apart, under 0.3 mm, and under 0.5 mm |
 | `--cad-3d-x`, `--cad-3d-y`, `--cad-3d-z`, `--cad-3d-origin`, `--cad-3d-origin-plane` | the axes and the origin |
@@ -44,7 +45,9 @@ Circuit boards and schematics take any CSS colour:
 | `--cad-board-backdrop` | behind a board, and its holes |
 | `--cad-board-top`, `--cad-board-bottom`, `--cad-board-inner-1` to `-8` | copper |
 | `--cad-board-top-silk`, `-mask`, `-paste`, and the same with `bottom` | silkscreen, solder mask, paste |
-| `--cad-board-outline`, `--cad-board-drawing` | the board's edge, every other layer |
+| `--cad-board-top-fab`, `-courtyard`, `-adhesive`, and the same with `bottom` | fabrication, courtyards, adhesive |
+| `--cad-board-comments`, `-eco-1`, `-eco-2`, `-margin` | KiCad's layers of those names |
+| `--cad-board-outline`, `--cad-board-drawing` | the board's edge, every other layer. The two rows above take the second when it is set and they aren't |
 | `--cad-board-picked`, `--cad-board-measured` | what is selected, the measuring line |
 | `--cad-sheet-paper`, `--cad-sheet-desk` | a schematic's paper, and what is around it |
 | `--cad-sheet-wire`, `-bus`, `-label`, `-symbol`, `-symbol-fill`, `-name`, `-field`, `-number`, `-sheet`, `-note`, `-frame` | what KiCad gives a colour each |

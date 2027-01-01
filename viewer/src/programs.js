@@ -9,8 +9,8 @@ import { el } from './dom.js';
 //                the history bar's name
 //   hiddenNote(label)    why a body the file names isn't drawn
 //   history(count)       the history in the summary line
-//   featureNote(step)    under a step's settings
-//   bodiesLabel, bodyWords, componentWord, noSketches, rollbackNote: optional
+//   bodiesLabel, bodyWords, componentWord, noSketches, rollbackNote: optional,
+//                and so is featureNote(step), under a step's settings
 
 const features = (count) => (count ? `${count} feature${count === 1 ? '' : 's'}` : 'no features');
 
@@ -24,7 +24,6 @@ export const FUSION = {
     // saved.
     hiddenNote: (label) => `${label} was hidden when saved.`,
     history: (count) => (count ? `${count} timeline steps` : 'no timeline'),
-    featureNote: () => 'Read-only, as saved.',
 };
 
 export const FREECAD = {
@@ -37,7 +36,6 @@ export const FREECAD = {
     // body left out to save time, or saved in binary, has no preview.
     hiddenNote: (label) => `${label}: hidden when saved, or too large to preview.`,
     history: features,
-    featureNote: () => 'Read-only, as saved in the file.',
 };
 
 // What each feature's dialog holds is in SolidWorks' own closed records, so
@@ -65,7 +63,6 @@ const plain = (name, more = {}) => ({
     componentWord: 'components',
     hiddenNote: (label) => `${label} isn't in the file's display data.`,
     history: () => 'no history',
-    featureNote: () => 'Read-only, as saved in the file.',
     ...more,
 });
 const EXCHANGE = plain('a CAD program');

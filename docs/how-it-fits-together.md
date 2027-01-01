@@ -23,10 +23,19 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `markup.js`, `icons.js`, `theme.js`, `light.js`, `shade.js`, `section.js`: its parts, icons, 3D colours, lighting, the darkening of corners and the face a section leaves
 - `early.js`: the parts of a big STEP file that are ready, or a big CATIA part's own rough mesh, drawn while the rest is read
 - `boards/`: circuit boards, see below. Loaded when one is opened
+- `surfaces.js`: which of a body's faces are one surface, and which curves one edge, so that a cylinder and its rim are picked whole
+- `pointing.js`, `lit.js`: the pointer in the 3D view, and what lights up under it. What is measured is drawn by `lit.js` too, so that both look alike. A click and the light ask the same `aim()` in `viewer.js`, so a new thing to click lights up once `aim()` gives it. It looks once a frame at most, less often where looking takes long, and draws only when something else is under the pointer
 - `up.js`: the turn that stands a design up, whichever axis is up in it, and what the up button goes through
 - `gaps.js`: the gaps between parts, in colour and as labels. unc's `measure.clearances` gives them as it finds them, and what came since the last quarter of a second becomes one mesh. Two parts by themselves are measured twice: their sides first, and then their colours, which take longer
 - `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up
+- `round.js`: round faces with more sides than the file gives them, which unc's `rounded` works out. Files stop at about 24 sides a turn, where a shaft can seem to touch a hole that it has room in. A tenth of a second of it is done before the design is first drawn, and the rest in short turns after, what is seen first. A design gets 1.5 million triangles more at most, a phone 300,000. The design that unc gave isn't changed, so exports are the same
 - `turn.js`: how the mouse, a finger and the view cube turn the 3D view, and the turn to a side of it. three.js's OrbitControls only pans and zooms, as it stops at the top and the bottom
+- `browser-edge.js`: the right edge of the browser, which drags
+- `outlines.js`: the lines down the sides of round faces, in wireframe
+- `ease.js`: a view that zooms by itself, smoothly
+- `centre.js`: the point a drag turns the view around, chosen as it starts
+- `fade.js`: the faded edges of the timeline where there is more of it
+- `moves.js`: where the parts that were moved are and were, for Reset and Ctrl+Z
 - `spacemouse/`: a 3Dconnexion SpaceMouse. `index.js` finds one and shares it between viewers, `gamepad.js` picks it out of the browser's gamepads, `feel.js` has how fast and smooth it is, `driver.js` talks to 3Dconnexion's driver on the same computer, and `view.js` moves the camera for both. Only the driver may make a browser ask for permission, and only Chromium on a Mac, where there is no other way. WebHID always asks, so it isn't used. 3Dconnexion's own script isn't either, as its licence doesn't go with the GPL. The tests only have stand-ins for the device and the driver, so try a change with a real one too
 - `objects.js`, `tree.js`, `text.js`, `dom.js`: what those are built with
 - `progress.js`, `progress-line.js`: how far an opening is, in words and as a number, and the line and bar that show it
@@ -46,6 +55,7 @@ Every kind of file becomes the shapes that `boards/model.ts` describes, in milli
 - `index.js`: the viewer, with `board.js` (the layers), `solid.js` (3D), `sheet.js` (the schematic) and `bom.js` (an interactive BOM's table, with `edge.js` for the edge that resizes it)
 - `models.js`: the parts' 3D models, as `solid.js` puts them on the board. The board shows first, with a box for each part, and each model takes its boxes' place when unc has read it, once for all its copies. `files.js` finds them among the files the board came with
 - `render.js`, `compile.js`, `space.js`, `pick.js`: drawing on a canvas, panning, and what is under the pointer
+- `layers.js`, `filter.js`: the order layers are drawn in, and the selection filter. These and `pick.js` go by what KiCad's editor does, read in its source. No code of KiCad's is in them
 - `colours.js`: the colours, all CSS variables
 
 An `ibom.html` is a page with scripts from whoever made it. It is never run: its data is read out of the text.

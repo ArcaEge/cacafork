@@ -1116,7 +1116,7 @@ describe('the look', () => {
         for (const [colour, count] of before) assert.ok(await coloured(colour) > count + 200, `no ${colour}`);
         assert.deepEqual(await list(), ['Block, Lid: Top 0.40 mm', 'Block, Plate: Bottom 0.20 mm', 'Block, Stop: Left 0 mm', 'Block, Wall: Right 0.05 mm', 'Plate, Stop: Top 0 mm', 'Plate, Wall: Top 0 mm', 'Wall, Peg: Right -0.10 mm']);
         // It says no more than what the colours are.
-        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'GAPS×<00<0.1<0.3<0.5mm');
+        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'TOLERANCES×<00<0.1<0.3<0.5mm');
         await page.locator('#now').screenshot({ path: `${PICTURES}/gaps.png` });
 
         // One of them with all that is around it, and then only two.
@@ -1163,6 +1163,60 @@ describe('the look', () => {
         assert.equal(await panel.isHidden(), true);
         await page.close();
     });
+    test('what a click would select lights up under the pointer, and is what it selects', async () => {
+        const page = await viewerPage();
+        await page.evaluate(async (stl) => {
+            const { createUnc } = await import('@arcaege/unc');
+            const { mount } = await import('/viewer/src/index.js');
+            document.getElementById('now').style.cssText = 'width:1200px';
+            document.head.append(Object.assign(document.createElement('style'), { textContent: '.cad-root .cad-stage { height: 600px }' }));
+            mount(document.getElementById('now'), { open: () => createUnc().open(new File([new Uint8Array(stl)], 'box.stl')) });
+        }, [...stlBox([20, 20, 20])]);
+        const canvas = page.locator('#now .cad-stage > canvas').first();
+        await canvas.waitFor();
+        const shot = async () => { await page.waitForTimeout(400); return (await canvas.screenshot()).toString('base64'); };
+        // Which pixels two pictures differ in, in the middle, where no panel is:
+        // how many, how many as well in another two, and whether they got lighter.
+        const changed = (before, after, other = after) => page.evaluate(async (shots) => {
+            const [a, b, c] = await Promise.all(shots.map(async (one) => {
+                const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${one}`)).blob());
+                const context = new OffscreenCanvas(picture.width, picture.height).getContext('2d');
+                context.drawImage(picture, 0, 0);
+                return context.getImageData(350, 60, 500, 480).data;
+            }));
+            const differs = (one, two, i) => Math.abs(one[i] - two[i]) + Math.abs(one[i + 1] - two[i + 1]) + Math.abs(one[i + 2] - two[i + 2]) > 30;
+            let [count, both, either, lighter] = [0, 0, 0, 0];
+            for (let i = 0; i < a.length; i += 4) {
+                const [now, then] = [differs(a, b, i), differs(a, c, i)];
+                if (now) { count++; lighter += b[i] + b[i + 1] + b[i + 2] - a[i] - a[i + 1] - a[i + 2]; }
+                if (now && then) both++;
+                if (now || then) either++;
+            }
+            return { count, alike: either ? both / either : 1, lighter: lighter / count / 3 };
+        }, [before, after, other]);
+        await page.mouse.move(600, 590);
+        const bare = await shot();
+        // The top of the box, its left and its right.
+        for (const [x, y] of [[600, 200], [510, 360], [690, 360]]) {
+            await page.mouse.move(x, y);
+            const lit = await shot();
+            await page.mouse.down();
+            await page.mouse.up();
+            const selected = await shot();
+            const { count, alike, lighter } = await changed(bare, lit, selected);
+            assert.ok(count > 5000 && lighter > 8, `${count} pixels, ${lighter} lighter`);
+            assert.ok(alike > 0.8, `only ${alike} of them is what was selected`);
+            await page.keyboard.press('Escape');
+        }
+        await page.locator('#now').screenshot({ path: `${PICTURES}/lit.png` });
+        // Out as the pointer leaves, and as the view is dragged.
+        await page.mouse.move(600, 200);
+        assert.ok((await changed(bare, await shot())).count > 5000);
+        await page.mouse.move(600, 700);
+        assert.equal((await changed(bare, await shot())).count, 0);
+        await page.close();
+    });
+
     test('a history of 1,300 steps keeps up with the marker', async () => {
         const page = await viewerPage();
         await page.evaluate(async (stl) => {

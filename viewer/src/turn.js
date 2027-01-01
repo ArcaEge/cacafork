@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { placeOn } from './centre.js';
 import { isOver, leanOf, move, settle } from './spacemouse/view.js';
 
 // How the mouse and a finger turn a 3D view (see spacemouse/view.js for what a
@@ -9,9 +10,19 @@ import { isOver, leanOf, move, settle } from './spacemouse/view.js';
 // horizontal, over the top and on until it is upside down and round again. With
 // Alt held it turns about the screen's own axes, as a SpaceMouse turns it, so it
 // can be tilted any way. The next plain drag takes the tilt out again.
+//
+// What it turns about is chosen when a drag starts (see centre.js), and stays
+// where it is on screen. The view may also give:
+//
+//   centre(at)       the point to turn about, for a drag from `at` on the canvas,
+//                    or from nowhere on it. Without it, that is the target
+//   turned(change)   calls change(), which moves the target though nobody has
+//                    panned or zoomed
 
 // How far the pointer moves, in pixels, before it is a drag and not a click.
 const CLICK = 4;
+// A step of the wheel zooms 8%, where one of OrbitControls is 5%.
+const WHEEL = Math.log(0.92) / Math.log(0.95);
 // How long a tilt takes to go, in milliseconds.
 const LEVEL = 250;
 
@@ -60,6 +71,8 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     let [levelling, gliding, going] = [0, 0, 0];
     let ids = 0;
     let rest = null;
+    // What it turns about, where that isn't the target.
+    let centre = null;
     let altUsed = false;
 
     // Calls step(time since it began, time since the last) on each frame.
@@ -74,13 +87,50 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         };
         page.requestAnimationFrame(frame);
     };
-    const stop = () => { levelling = gliding = going = 0; rest = null; };
+    const stop = () => {
+        levelling = gliding = going = 0;
+        rest = centre = null;
+    };
+
+    const keep = (change) => (view.turned ? view.turned(change) : change());
+    // Chooses what it turns about. Nothing moves on screen: only how far off the
+    // target is changes, to be as far as that point is. Panning and zooming go by
+    // it, and the view cube and a SpaceMouse then find it among what was turned.
+    function aim(at) {
+        centre = view.centre?.(at)?.clone() || null;
+        if (!centre) return;
+        const { camera, target } = view;
+        const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+        const further = centre.clone().sub(target).dot(ahead);
+        keep(() => {
+            // An orthographic camera comes along, as it sees the same from there.
+            if (camera.isOrthographicCamera) camera.position.addScaledVector(ahead, further);
+            else if (camera.position.distanceTo(target) + further <= 0) return;
+            target.addScaledVector(ahead, further);
+            camera.updateMatrixWorld();
+        });
+    }
+    // What turns the camera does so about the target. This then moves both, so
+    // that it was about `centre`.
+    function about(change) {
+        if (!centre) { change(); return; }
+        const { camera, target } = view;
+        keep(() => {
+            const was = camera.quaternion.clone().invert();
+            change();
+            const off = target.clone().sub(centre);
+            const by = off.clone().applyQuaternion(camera.quaternion.clone().multiply(was)).sub(off);
+            target.add(by);
+            camera.position.add(by);
+            camera.updateMatrixWorld();
+        });
+    }
 
     // Takes the tilt out a little at a time, while the view goes on turning.
     function straighten() {
         if (levelling) return;
         const lean = leanOf(view);
-        if (lean === null || Math.abs(lean) < 1e-4) { square(view); return; }
+        if (lean === null || Math.abs(lean) < 1e-4) { about(() => square(view)); return; }
         const id = levelling = ++ids;
         let left = 1;
         run((time) => {
@@ -91,10 +141,12 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
             left = now;
             const tilt = leanOf(view);
             if (tilt !== null) {
-                view.camera.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z, tilt * share)).normalize();
-                follow(view);
+                about(() => {
+                    view.camera.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Z, tilt * share)).normalize();
+                    follow(view);
+                });
             }
-            if (!left) { levelling = 0; square(view); }
+            if (!left) { levelling = 0; about(() => square(view)); }
             view.redraw();
             return left > 0;
         });
@@ -102,8 +154,8 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
 
     function turn(x, y, free, over) {
         // As fast as a SpaceMouse would in a second.
-        if (free) move(view, [0, 0, 0, y, x, 0], 1);
-        else orbit(view, x, y, over);
+        if (free) about(() => move(view, [0, 0, 0, y, x, 0], 1));
+        else about(() => orbit(view, x, y, over));
     }
     function add(x, y, free, over) {
         if (!glide) {
@@ -129,16 +181,17 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         });
     }
 
-    // One drag. Gives what turns the design as the pointer moves by `dx` and
-    // `dy` pixels, each `by` radians. Once Alt has been held it stays free until
-    // it is let go: Alt is often let go first, and what was tilted would stand
-    // up again under the pointer.
-    function grab() {
+    // One drag, from `at` on the canvas if it is on it. Gives what turns the
+    // design as the pointer moves by `dx` and `dy` pixels, each `by` radians.
+    // Once Alt has been held it stays free until it is let go: Alt is often let
+    // go first, and what was tilted would stand up again under the pointer.
+    function grab(at = null) {
         let [far, free, over] = [0, false, false];
         return (dx, dy, by, alt) => {
             if (!dx && !dy) return;
             if (!far) {
                 view.begin();
+                aim(at);
                 // Kept for the whole drag, so it doesn't turn back on itself as
                 // it goes over the top.
                 over = isOver(view);
@@ -157,9 +210,14 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         controls.enableRotate = false;
         // (That alone has them trip over a finger left from two.)
         controls.touches.ONE = null;
+        // The same number would have two fingers zoom further than they move, on
+        // a screen or a touchpad (which has Ctrl with its wheel), so it is only
+        // for the wheel.
+        canvas.addEventListener('wheel', (event) => { controls.zoomSpeed = event.ctrlKey ? 1 : WHEEL; }, { signal, capture: true, passive: true });
+        canvas.addEventListener('pointerdown', () => { controls.zoomSpeed = 1; }, { signal, capture: true });
         const fingers = new Map();
         let held = null;
-        const hold = (id, x, y) => { held = { id, x, y, drag: grab() }; };
+        const hold = (id, x, y) => { held = { id, x, y, drag: grab(view.centre && placeOn(canvas, { clientX: x, clientY: y })) }; };
         canvas.addEventListener('pointerdown', (event) => {
             if (!controls.enabled) return;
             if (event.altKey) altUsed = true;
@@ -204,6 +262,7 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     // Turns the view to look from `direction` in a short animation.
     function lookFrom(direction, over = false) {
         view.begin();
+        aim(null);
         const { camera } = view;
         const [from, to] = [camera.quaternion.clone(), facing(view, direction, over)];
         // Longer for more than a quarter turn.
@@ -212,8 +271,10 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         run((time) => {
             if (id !== going) return false;
             const t = Math.min(1, time / takes);
-            view.camera.quaternion.slerpQuaternions(from, to, t * (2 - t));
-            follow(view);
+            about(() => {
+                view.camera.quaternion.slerpQuaternions(from, to, t * (2 - t));
+                follow(view);
+            });
             if (t === 1) going = 0;
             view.redraw();
             return t < 1;

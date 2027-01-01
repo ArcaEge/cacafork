@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { centreOf } from './centre.js';
 import { el } from './dom.js';
 import { light } from './light.js';
 import { bodyObject, letGo } from './objects.js';
@@ -32,8 +33,16 @@ export function earlyView(stage, paint) {
         three.add(model);
         const gone = new AbortController();
         const made = { three, camera, renderer, box, lights, controls, model, gone, sphere: new THREE.Sphere(new THREE.Vector3(), 0), up: null, turned: false };
-        turner({ camera, target: controls.target, up: camera.up.clone(), begin() { made.turned = true; }, redraw: render })
-            .listen(renderer.domElement, controls, gone.signal);
+        const caster = new THREE.Raycaster();
+        turner({
+            camera, target: controls.target, up: camera.up.clone(),
+            centre: (at) => centreOf({ camera, box: () => new THREE.Box3().setFromObject(model), hit(ray) {
+                caster.ray.copy(ray);
+                return caster.intersectObject(model, true).find(({ object }) => object.isMesh)?.point;
+            } }, at),
+            begin() { made.turned = true; },
+            redraw: render,
+        }).listen(renderer.domElement, controls, gone.signal);
         controls.addEventListener('start', () => { made.turned = true; });
         controls.addEventListener('change', render);
         made.observer = new ResizeObserver(() => { size(); render(); });

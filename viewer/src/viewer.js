@@ -2,24 +2,34 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
+import { browserEdge } from './browser-edge.js';
+import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
 import { earlyView } from './early.js';
+import { easer } from './ease.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
+import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
-import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
+import { moves } from './moves.js';
+import { bodyObject, centreOfMass, drawInOrder, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
+import { dotMaterials, litUp } from './lit.js';
+import { outlines } from './outlines.js';
 import { piecesNear } from './picking.js';
+import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
+import { rounding } from './round.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
 import { spaceMouse } from './spacemouse/index.js';
 import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
+import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
@@ -139,6 +149,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (escapes[k]()) { event.preventDefault(); event.stopPropagation(); return; }
         }
     }, { capture: true, signal: stop.signal });
+
+    cleanups.push(browserEdge(stage, stage.querySelector('.cad-browser')));
 
     working(starting);
     // The parts of a big file that are ready are looked at meanwhile.
@@ -263,7 +275,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // Whether corners are darkened: not where bodies are seen through.
         let shaded = () => true;
         const afterRender = [];
+        // While the view is worked out that it will ease to, nothing is drawn.
+        let muted = false;
         const render = () => {
+            if (muted) return;
             beforeRender.forEach((step) => step());
             lights.aim(camera, framed.center, framed.radius);
             renderer.render(three, camera);
@@ -271,6 +286,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
+        // A view that frames something by itself eases there, until someone
+        // moves it.
+        const easing = easer();
+        const stillness = matchMedia('(prefers-reduced-motion: reduce)');
+        cleanups.push(easing.stop);
+        controls.addEventListener('start', easing.stop);
         // What the mouse turns and a SpaceMouse moves.
         const probe = new THREE.Raycaster();
         const view = {
@@ -283,7 +304,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 probe.ray.copy(ray);
                 return probe.intersectObjects(meshes, false).find(kept)?.point || null;
             },
-            begin() { turning.stop(); },
+            centre: (at) => centreOf({ camera, box: boxOfShown, hit: (ray) => {
+                probe.ray.copy(ray);
+                const hit = probe.intersectObjects(meshes, false).find(kept);
+                // The inside of a body, seen through a section: the cut's own
+                // face is in front of it.
+                return hit && isInside(hit, ray) ? ray.intersectPlane(cut.plane, new THREE.Vector3()) || hit.point : hit?.point;
+            } }, at),
+            // What keeps a view as it was framed goes on doing so.
+            turned(change) {
+                const key = viewKey();
+                const framings = [[explode, 'view'], [framedPicked, 'key']].filter(([one, name]) => one?.[name] === key);
+                change();
+                for (const [one, name] of framings) one[name] = viewKey();
+            },
+            begin() { turning.stop(); easing.stop(); },
             redraw: () => render(),
             fit: () => fit(),
         };
@@ -359,7 +394,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // What each of those rows shows and hides, and several chosen together.
         const showing = new Map();
         let chosen = null;
-        const home = new Map();
+        const moved = moves({ offset: (object) => explodedOffset(object) });
         const tools = host.querySelector('[data-cad-tools]');
         const modeButtons = [...tools.querySelectorAll('[data-cad-mode]')];
         const resetButton = tools.querySelector('[data-cad-reset]');
@@ -571,6 +606,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             onGizmo = true;
             if (picks.length) setPicks([]);
             resetButton.hidden = false;
+            moved.begin();
             pivot.updateMatrixWorld();
             pivotStart.copy(pivot.matrixWorld).invert();
             moverStarts.clear();
@@ -583,19 +619,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 const grabbed = new THREE.Vector3().setFromMatrixPosition(pivot.matrixWorld).applyMatrix4(toDesign);
                 const pose = new THREE.Matrix4().fromArray(poses[k]);
                 solving = { k, poses, pose, local: grabbed.clone().applyMatrix4(pose.clone().invert()).toArray(), grabbed };
-                for (const object of mechanism.every()) {
-                    if (!home.has(object)) home.set(object, { position: object.position.clone(), quaternion: object.quaternion.clone() });
-                }
+                for (const object of mechanism.every()) moved.touch(object);
                 selectedStart.copy(selected.matrixWorld);
                 return;
             }
             for (const object of movers) {
-                if (!home.has(object)) {
-                    const position = object.position.clone();
-                    const offset = explodedOffset(object);
-                    if (offset) position.sub(offset);
-                    home.set(object, { position, quaternion: object.quaternion.clone() });
-                }
+                moved.touch(object);
                 object.updateMatrixWorld();
                 moverStarts.set(object, object.matrixWorld.clone());
             }
@@ -641,6 +670,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // After a drag the solver followed, the gizmo goes back onto the
         // joint (or the part's middle), wherever the drag left it.
         gizmo.addEventListener('mouseUp', () => {
+            moved.end();
+            resetButton.hidden = !moved.any;
             if (held) {
                 held = false;
                 if (selected) placePivot();
@@ -654,20 +685,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             fitGizmo();
             render();
         });
-        resetButton.addEventListener('click', () => {
-            if (mechanism) mechanism.reset();
-            for (const [object, start] of home) {
-                object.position.copy(start.position);
-                const offset = explodedOffset(object);
-                if (offset) object.position.add(offset);
-                object.quaternion.copy(start.quaternion);
-            }
-            home.clear();
-            resetButton.hidden = true;
+        // The parts were put somewhere else than by a drag.
+        function replaced() {
+            resetButton.hidden = !moved.any;
+            if (mechanism && !moved.any) mechanism.reset();
+            const cluster = selected && mechanism ? mechanism.clusterOf(selected) : null;
+            if (cluster) motion = mechanism.motion(cluster);
             if (selected) placePivot();
+            fitGizmo();
             if (picks.length) setPicks([]);
             gaps?.again();
             render();
+        }
+        resetButton.addEventListener('click', () => {
+            moved.reset();
+            replaced();
         });
         escapes.push(() => {
             if (!selected) return false;
@@ -675,45 +707,98 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             return true;
         });
 
-        // A click (not a drag) on the canvas selects what's under it.
+        // A click (not a drag) on the canvas selects what's under it, which
+        // lights up before.
         const raycaster = new THREE.Raycaster();
-        let down = null;
         // The second half of a double click that picked a section's plane.
         let ignoreClicks = 0;
-        renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; });
-        renderer.domElement.addEventListener('pointerup', (event) => {
-            const start = down;
-            down = null;
-            if (onGizmo) { onGizmo = false; return; }
-            if (!start || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
+        // Has the line of sight go through the pointer, and gives the canvas's
+        // place on the page.
+        function sightAt(event) {
             const rect = renderer.domElement.getBoundingClientRect();
             raycaster.setFromCamera(new THREE.Vector2(
                 ((event.clientX - rect.left) / rect.width) * 2 - 1,
                 -((event.clientY - rect.top) / rect.height) * 2 + 1,
             ), camera);
-            if (event.timeStamp < ignoreClicks) return;
-            if (section.picking) { pickSection(event, rect); return; }
+            return rect;
+        }
+        // What a click there does, and what lights up as the pointer is there:
+        // { lit, act(event) }, or null where it does nothing. (Where it only
+        // lets go of what is selected, nothing lights up.)
+        function aim(event) {
+            if (event.timeStamp < ignoreClicks) return null;
+            const rect = sightAt(event);
+            if (section.picking) return cutAt(rect);
             if (gaps.on) {
-                // (The second half of a double click doesn't take it back.)
-                const hit = event.detail > 1 ? null : raycaster.intersectObjects(meshes, false).find(kept);
-                if (event.detail < 2) gaps.take(hit ? [hit.object.parent] : []);
-                return;
+                const object = raycaster.intersectObjects(meshes, false).find(kept)?.object.parent;
+                return {
+                    lit: object ? partOf(object) : null,
+                    // (The second half of a double click doesn't take it back.)
+                    act({ detail }) { if (detail < 2) gaps.take(object ? [object] : []); },
+                };
             }
             const pick = measureAt(event, rect);
             // Clicking what is already picked (as a double click does)
             // keeps it, rather than measuring it against itself.
-            if (pick && picks.length === 1 && pick.key === picks[0].key) return;
-            if (pick) {
-                viewLast = true;
-                setPicks(picks.length === 1 ? [picks[0], pick] : [pick]);
-            } else {
-                setPicks([]);
-                select(null);
-            }
+            if (pick && picks.length === 1 && pick.key === picks[0].key) return null;
+            return { lit: pick, act() {
+                if (pick) {
+                    viewLast = true;
+                    setPicks(picks.length === 1 ? [picks[0], pick] : [pick]);
+                } else {
+                    setPicks([]);
+                    select(null);
+                }
+            } };
+        }
+        // A body or component, to light up: what is shown of it, or where it is
+        // if none of it is.
+        const samePart = remembered();
+        function partOf(object) {
+            const own = componentGroups.includes(object) ? meshes.filter((mesh) => isIn(mesh, object)) : object.children.filter((one) => one.isMesh);
+            const there = own.filter((mesh) => isShown(mesh) && within(mesh));
+            const all = there.length ? there : own;
+            return samePart([there.length, ...all.flatMap((mesh) => [mesh, mesh.geometry.attributes.position, ...mesh.matrixWorld.elements])], () => ({ meshes: all, hidden: !there.length }));
+        }
+        const glow = litUp(three, paint);
+        // What is measured.
+        const measured = litUp(three, paint, { picked: true });
+        cleanups.push(() => { glow.dispose(); measured.dispose(); });
+        let lighting = false;
+        const pointer = pointing({
+            element: renderer.domElement, aim, signal: stop.signal,
+            light(lit, drawing) {
+                model.updateMatrixWorld(true);
+                glow.show(lit, toModel, gaps.on);
+                if (drawing) return;
+                lighting = true;
+                render();
+                lighting = false;
+            },
+            // (Its arrows light up by themselves.)
+            busy: () => Boolean(gizmo.object && (gizmo.dragging || gizmo.axis)),
+            taken() {
+                const had = onGizmo;
+                onGizmo = false;
+                return had;
+            },
+        });
+        // How the design was last seen, to tell when that changes.
+        let sight = [];
+        beforeRender.push(() => {
+            glow.place(renderer, model, cut.plane);
+            measured.place(renderer, model, cut.plane);
+            if (lighting) return;
+            camera.updateMatrixWorld();
+            const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...model.matrixWorld.elements];
+            const turned = now.some((value, k) => value !== sight[k]);
+            sight = now;
+            pointer.drawing(turned);
         });
         // A double click picks up the body under the pointer to move it.
         renderer.domElement.addEventListener('dblclick', (event) => {
             if (section.picking || gaps.on || event.timeStamp < ignoreClicks) return;
+            sightAt(event);
             const hit = raycaster.intersectObjects(meshes, false).find(kept);
             if (!hit) return;
             setPicks([]);
@@ -790,7 +875,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const under = cut.plane && raycaster.intersectObjects(meshes, false).find(kept);
             const seen = under && isInside(under) ? near.filter(({ point }) => Math.abs(cut.plane.distanceToPoint(point)) < perPixel * 6) : near;
             const sight = new THREE.Raycaster();
-            const hit = seen.slice(0, 24).find(({ point }) => {
+            const hit = seen.filter((one) => !isSeam(one)).slice(0, 24).find(({ point }) => {
                 const distance = point.distanceTo(camera.position);
                 if (camera.isOrthographicCamera) sight.set(point.clone().addScaledVector(view, -distance), view);
                 else sight.set(camera.position, point.clone().sub(camera.position).normalize());
@@ -800,50 +885,87 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             });
             if (!hit) return pickFace();
 
-            const { starts, label } = hit.object.userData;
-            const position = hit.object.geometry.attributes.position;
-            const segment = hit.index / 2;
-            let curve = 0;
-            while (curve + 1 < starts.length && starts[curve + 1] <= segment) curve++;
-            const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
+            const curve = partAt(hit.object.userData.starts, hit.index / 2);
+            const curves = surfacesBeside(hit.object)?.curvesWith(curve) || [{ curve, backwards: false }];
             const matrix = toModel(hit.object);
-            const segments = [];
-            for (let k = starts[curve]; k < end; k++) {
-                segments.push([
-                    new THREE.Vector3().fromBufferAttribute(position, k * 2).applyMatrix4(matrix),
-                    new THREE.Vector3().fromBufferAttribute(position, k * 2 + 1).applyMatrix4(matrix),
-                ]);
-            }
-            const key = `${hit.object.uuid} curve ${curve}`;
-            let pick = { ...describeCurve(segments), segments, label, key, object: hit.object };
-            for (const point of [segments[0][0], segments[segments.length - 1][1]]) {
+            const { pick, ends } = sameCurve([hit.object, curves[0].curve, curves.length, hit.object.geometry.attributes.position, ...matrix.elements], () => curveOf(hit.object, curves, matrix));
+            // A short edge keeps room between its ends to be picked itself.
+            const close = ends.length ? Math.min(7, Math.max(4, longOnScreen(pick.segments, rect, 35) / 5)) : 0;
+            return ends.find(({ point }) => {
                 const [x, y] = toScreen(point, rect);
-                if (Math.hypot(x - event.clientX, y - event.clientY) < 9) {
-                    pick = { type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object: hit.object };
-                    break;
-                }
+                return Math.hypot(x - event.clientX, y - event.clientY) < close;
+            }) || pick;
+        }
+        // How many pixels long something is, as far as `most`.
+        function longOnScreen(segments, rect, most) {
+            let long = 0;
+            let [x, y] = toScreen(segments[0][0], rect);
+            for (const [, point] of segments) {
+                const [u, v] = toScreen(point, rect);
+                long += Math.hypot(u - x, v - y);
+                if (long >= most) return most;
+                [x, y] = [u, v];
             }
-            return pick;
+            return long;
+        }
+        // The surfaces that a body's edges are between. (A sketch has none.)
+        function surfacesBeside({ parent }) {
+            const mesh = parent.children.find((one) => one.userData.body);
+            return mesh?.userData.faceStarts?.length ? surfacesOn(mesh) : null;
+        }
+        // Whether an edge only divides a surface in two, like a cylinder that
+        // its program keeps as two halves. The surface is picked there.
+        const isSeam = ({ object, index }) => Boolean(surfacesBeside(object)?.isSeam(partAt(object.userData.starts, index / 2)));
+        // An edge or curve to measure, and its two ends.
+        const sameCurve = remembered();
+        function curveOf(object, curves, matrix) {
+            const { position } = object.geometry.attributes;
+            const { starts, label } = object.userData;
+            const corner = (v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(matrix);
+            const segments = curves.flatMap(({ curve, backwards }) => {
+                const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
+                const pieces = [];
+                for (let k = starts[curve]; k < end; k++) pieces.push([corner(k * 2), corner(k * 2 + 1)]);
+                return backwards ? pieces.reverse().map(([a, b]) => [b, a]) : pieces;
+            });
+            const key = `${object.uuid} curve ${curves[0].curve}`;
+            const [first, last] = [segments[0], segments[segments.length - 1]];
+            const way = ([a, b]) => b.clone().sub(a).normalize();
+            // One that closes smoothly, like a circle, has no ends.
+            const closes = first[0].distanceTo(last[1]) < 1e-5 && way(first).dot(way(last)) > 0.8;
+            return {
+                pick: { ...describeCurve(segments), segments, label, key, object },
+                ends: closes ? [] : [first[0], last[1]].map((point) => ({ type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object })),
+            };
         }
 
         // Whether what is hit is the inside of a body, seen through a section:
         // there the cut's own face is in front of it.
-        const isInside = ({ face: { normal }, object }) => Boolean(cut.plane)
-            && normal.clone().transformDirection(object.matrixWorld).dot(raycaster.ray.direction) > 0;
+        const isInside = ({ face: { normal }, object }, ray = raycaster.ray) => Boolean(cut.plane)
+            && normal.clone().transformDirection(object.matrixWorld).dot(ray.direction) > 0;
 
         function pickFace() {
             const hit = raycaster.intersectObjects(meshes, false).find(kept);
             if (hit && isInside(hit)) return null;
             const starts = hit?.object.userData.faceStarts;
             if (!starts || !starts.length) return null;
-            let face = 0;
-            while (face + 1 < starts.length && starts[face + 1] <= hit.faceIndex) face++;
-            const position = hit.object.geometry.attributes.position;
-            const end = face + 1 < starts.length ? starts[face + 1] : position.count / 3;
+            const faces = surfacesOn(hit.object).facesWith(partAt(starts, hit.faceIndex));
             const matrix = toModel(hit.object);
+            return sameFace([hit.object, ...faces, hit.object.geometry.attributes.position, ...matrix.elements], () => faceOf(hit.object, faces, matrix));
+        }
+        // A surface to measure, which can be several of a body's faces, or null
+        // where nothing can be said of it.
+        const sameFace = remembered();
+        function faceOf(object, faces, matrix) {
+            const [face] = faces;
+            const { position } = object.geometry.attributes;
+            const { faceStarts: starts, surfaces, label } = object.userData;
             const corner = (v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(matrix);
             const triangles = [];
-            for (let t = starts[face]; t < end; t++) triangles.push(new THREE.Triangle(corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)));
+            for (const one of faces) {
+                const end = one + 1 < starts.length ? starts[one + 1] : position.count / 3;
+                for (let t = starts[one]; t < end; t++) triangles.push(new THREE.Triangle(corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)));
+            }
             const found = measure.describeFace(triangles.map((t) => [t.a.toArray(), t.b.toArray(), t.c.toArray()]));
             if (!found) return null;
             const { area } = found;
@@ -852,7 +974,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const segments = triangles.flatMap((t) => [[t.a, t.b], [t.b, t.c], [t.c, t.a]]);
             // The face's exact surface, where the reader found it, placed
             // as the body is now.
-            const exact = hit.object.userData.surfaces?.[face] || null;
+            const exact = surfaces?.[face] || null;
             let surface = null;
             if (exact && exact.kind !== 'spline') {
                 const turn = new THREE.Matrix3().setFromMatrix4(matrix);
@@ -861,36 +983,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 for (const key of ['axis', 'normal']) if (exact[key]) surface[key] = new THREE.Vector3(...exact[key]).applyMatrix3(turn).normalize();
             }
             const type = surface ? surface.kind[0].toUpperCase() + surface.kind.slice(1) : normal ? 'Plane' : 'Face';
-            return { type, area, normal, centre, triangles, segments, surface, label: hit.object.userData.label, key: `${hit.object.uuid} face ${face}`, object: hit.object };
+            return { type, area, normal, centre, triangles, segments, surface, label, key: `${object.uuid} face ${face}`, object };
         }
 
-        function mark(pick) {
-            if (pick.triangles) {
-                const geometry = new THREE.BufferGeometry().setFromPoints(pick.triangles.flatMap((t) => [t.a, t.b, t.c]));
-                const face = new THREE.Mesh(geometry, paint(new THREE.MeshBasicMaterial({
-                    transparent: true, opacity: 0.45, depthTest: false, side: THREE.DoubleSide,
-                }), 'measured'));
-                face.renderOrder = 19;
-                marks.add(face);
-                return;
-            }
-            if (pick.type === 'Point') {
-                marks.add(dots([pick.point], 'measured'));
-                return;
-            }
-            const geometry = new THREE.BufferGeometry().setFromPoints(pick.segments.flat());
-            const line = new THREE.LineSegments(geometry, paint(new THREE.LineBasicMaterial({ depthTest: false }), 'measured'));
-            line.renderOrder = 20;
-            marks.add(line);
-            // A one-pixel line is easy to miss, so its ends get dots too.
-            if (pick.type !== 'Circle') marks.add(dots([pick.segments[0][0], pick.segments[pick.segments.length - 1][1]], 'measured'));
-        }
-
-        function dots(points, color) {
-            const object = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points),
-                paint(new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, depthTest: false }), color));
-            object.renderOrder = 21;
-            return object;
+        // The ends of the line between two picks.
+        const ends = dotMaterials(paint, 'between', { through: true });
+        cleanups.push(() => ends.forEach((material) => material.dispose()));
+        function dots(points) {
+            const geometry = new THREE.BufferGeometry().setFromPoints(points);
+            return ends.map((material, k) => {
+                const object = new THREE.Points(geometry, material);
+                object.renderOrder = 27 + k;
+                return object;
+            });
         }
 
         const areaText = (squareCentimetres) => `${(squareCentimetres * 100).toFixed(2)} mm\u00b2`;
@@ -941,21 +1046,21 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             rows.push(...['\u0394X', '\u0394Y', '\u0394Z'].map((label, k) => [label, lengthText(Math.abs(delta[k]))]));
             if (angle !== null) rows.push(['Angle', degrees(angle)]);
             if (centreToCentre !== null) rows.push(['Centre to Centre', lengthText(centreToCentre)]);
-            if (gap > 0) marks.add(lineBetween(pair.map(vector)), dots(pair.map(vector), 'between'));
+            if (gap > 0) marks.add(lineBetween(pair.map(vector)), ...dots(pair.map(vector)));
             return rows;
         }
 
         function lineBetween(pair) {
             const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pair),
                 paint(new THREE.LineBasicMaterial({ depthTest: false }), 'between'));
-            line.renderOrder = 22;
+            line.renderOrder = 26;
             return line;
         }
 
         function setPicks(next) {
             picks = next;
             marks.clear();
-            picks.forEach(mark);
+            measured.show(picks, toModel);
             const head = el('div', 'cad-dialog-head');
             const title = el('span', 'cad-dialog-title');
             title.append(el('span', '', 'MEASURE'));
@@ -975,9 +1080,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             picks.forEach((pick, k) => row(`Selection ${k + 1}`, describe(pick), pick.label));
             if (picks.length) results().forEach(([label, value]) => row(label, value));
             if (picks.length) body.append(list);
-            body.append(el('p', 'cad-dialog-note', picks.length === 1
-                ? 'Click something else to measure between them.'
-                : 'Click again to start over. Esc clears it.'));
+            if (picks.length === 1) body.append(el('p', 'cad-dialog-note', 'Click something else to measure between them.'));
             if (picks.length === 1 && isFlat(picks[0])) {
                 const along = button('cad-tool cad-cut-here', 'Section along this face', 'Cut the model open along this face');
                 along.addEventListener('click', () => {
@@ -986,7 +1089,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 body.append(along);
             }
             if (measure.clearances && pickedParts().length === 2) {
-                const fit = button('cad-tool cad-cut-here', 'Gaps between these parts', 'Show the gaps on all sides of the two parts (G)');
+                const fit = button('cad-tool cad-cut-here', 'Tolerances between these parts', 'Show the gaps on all sides of the two parts (G)');
                 fit.addEventListener('click', () => setGaps(true));
                 body.append(fit);
             }
@@ -1038,16 +1141,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                     rows.push(['Size', `${[size.x, size.y, size.z].map((v) => grouped(v * 10, 1)).join(' \u00d7 ')} mm`, 'Of the lines shown, along X, Y and Z']);
                 }
                 rows.push(...(design.details || []).map(([label, value]) => [label, value]));
-                showSheet({ icon: icons.tree.component, title: 'Properties', name: design.name || design.rootName || 'Design', rows, note: 'Read-only.' });
+                showSheet({ icon: icons.tree.component, title: 'Properties', name: design.name || design.rootName || 'Design', rows });
                 return;
             }
             const meshOf = new Map(shown.map(({ body, object }) => [body, object.children[0].geometry]));
             const { volume, area, grams, density, closed, exact, size } = design.properties(shown.map(({ body }) => body), (body) => massOf(meshOf.get(body)));
+            // A hidden Fusion body is drawn from its exact shape, not a display mesh.
+            const source = shown.every(({ body }) => body.fromBrep) ? 'the triangles drawn from its exact shape' : 'the display mesh';
             const rows = [];
             if (!one) rows.push(['Bodies', String(shown.length), 'Only the bodies that are shown']);
             if (closed && grams !== null) rows.push(['Mass', `${grouped(grams, 3)} g`, 'Volume times the physical material\'s density']);
             rows.push(['Volume', closed ? `${grouped(volume * 1000, 2)} mm\u00b3` : 'open mesh',
-                !closed ? 'A body here isn\'t closed' : exact ? `${app.name}'s own volume` : 'From the display mesh']);
+                !closed ? 'A body here isn\'t closed' : exact ? `${app.name}'s own volume` : `From ${source}, so curved faces make it a little smaller than ${app.name}'s`]);
             rows.push(['Area', `${grouped(area * 100, 2)} mm\u00b2`, `${app.name}'s own surface area where the file names the body, else the display mesh's`]);
             const materials = [...new Set(shown.map(({ body }) => body.material).filter(Boolean))].join(', ');
             if (materials) rows.push(['Material', materials]);
@@ -1069,11 +1174,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 rows.push(['Izz', kgmm2(i.zz), 'Round Z']);
             }
             if (one) rows.push(['Faces', String(one.body.faceStarts?.length || 0)]);
-            const fromMesh = [exact ? null : 'Volume', grams !== null && !exact ? 'mass' : null, 'size'].filter(Boolean);
-            // A hidden Fusion body is drawn from its exact shape, not a display mesh.
-            const source = shown.every(({ body }) => body.fromBrep) ? 'the triangles drawn from its exact shape' : 'the display mesh';
-            showSheet({ icon: one ? icons.tree.body : icons.tree.component, title: 'Properties', name: one ? one.name : (design.name || design.rootName || 'Design'),
-                rows, note: `Read-only. ${fromMesh.join(', ').replace(/^./, (c) => c.toUpperCase())} ${fromMesh.length > 1 ? 'come' : 'comes'} from ${source}${exact ? '' : `, so curved faces make ${fromMesh.length > 1 ? 'them' : 'it'} a little smaller than ${app.name}'s`}.` });
+            showSheet({ icon: one ? icons.tree.body : icons.tree.component, title: 'Properties', name: one ? one.name : (design.name || design.rootName || 'Design'), rows });
         }
         const tree = el('ul', 'cad-tree');
         const root = entry({
@@ -1131,8 +1232,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                             const label = (formula ? '' : parameter.name) || parameter.role || '';
                             return [label ? `${label} \u00b7 ${parameter.step.name}` : parameter.step.name,
                                 formula ? `${parameter.expression} ${parameter.name}` : parameter.expression, parameter.label];
-                        }),
-                    note: 'Read-only, as saved. Hover a row for details.' }),
+                        }) }),
                 selectTitle: 'List every parameter in the design' })).item);
         };
         if (design.timeline) listParameters(design.timeline);
@@ -1387,6 +1487,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         if (design.loadSketches) lateSketches = sketchesLater(componentGroups[0] || model, root.children);
         host.querySelector('[data-cad-tree]').replaceChildren(tree);
         tree.addEventListener('pointerdown', () => { viewLast = false; }, { signal: stop.signal });
+        // A body or component lights up in the view from its row too, where a
+        // click would select it: on the name, or anywhere on the row of one that
+        // can't be seen.
+        const ofRow = (target) => {
+            const row = target.closest('.cad-row');
+            if (!showing.has(row) || target.closest('button') || (showing.get(row).there && !target.closest('.cad-name'))) return null;
+            return [...rows].find(([, one]) => one === row)[0];
+        };
+        tree.addEventListener('pointerover', (event) => {
+            const object = event.pointerType === 'touch' ? null : ofRow(event.target);
+            pointer.over(object && (() => (object === selected ? null : partOf(object))));
+        }, { signal: stop.signal });
+        tree.addEventListener('pointerleave', () => pointer.over(null), { signal: stop.signal });
         chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
@@ -1407,10 +1520,24 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         let up = ways[0];
         const upButton = tools.querySelector('[data-cad-up]');
 
+        // Around what is shown. Nothing else counts, so a stray construction
+        // line far away in a hidden sketch doesn't shrink the model to a dot.
+        function boxOfShown() {
+            const box = new THREE.Box3();
+            model.traverse((object) => {
+                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
+            });
+            return box;
+        }
+
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
-        function fit(direction, upward = UP) {
+        // `smooth` has it ease there, which is for one seen from the same side.
+        function fit(direction, upward = UP, smooth = false) {
             turning.stop();
+            const seen = () => [Math.log(viewHeight()), ...controls.target.toArray()];
+            const start = smooth && !stillness.matches ? seen() : null;
+            if (start) muted = true; else easing.stop();
             camera.up.copy(upward);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
@@ -1423,12 +1550,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             grid.material.uniforms.otherColor.value.set(colours[ground[1]]);
             paint(upAxis.material, up.at(-1));
             model.updateMatrixWorld(true);
-            // Only what is shown counts, so a stray construction line far
-            // away in a hidden sketch doesn't shrink the model to a dot.
-            const box = new THREE.Box3();
-            model.traverse((object) => {
-                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
-            });
+            const box = boxOfShown();
             if (box.isEmpty()) box.setFromObject(model);
             placeGrid(box);
             const sphere = box.getBoundingSphere(new THREE.Sphere());
@@ -1450,10 +1572,23 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(upButton, upLabel(up));
             // Framed while pulled apart: the exploded view keeps it framed.
             if (explode.on) explode.view = viewKey();
-            render();
+            muted = false;
+            if (!start) { render(); return; }
+            const to = seen();
+            const target = controls.target.clone();
+            const away = camera.position.clone().sub(target);
+            easing.go(start, to, ([height, ...middle], last) => {
+                const wider = last ? 1 : Math.exp(height - to[0]);
+                if (last) controls.target.copy(target); else controls.target.fromArray(middle);
+                camera.position.copy(away).multiplyScalar(camera.isOrthographicCamera ? 1 : wider).add(controls.target);
+                if (camera.isOrthographicCamera) camera.zoom = 1 / wider;
+                camera.updateProjectionMatrix();
+                camera.updateMatrixWorld();
+                render();
+            });
         }
         // All of what is shown, from where it is looked at now.
-        const refit = () => fit(camera.position.clone().sub(controls.target), camera.up.clone());
+        const refit = (smooth = false) => fit(camera.position.clone().sub(controls.target), camera.up.clone(), smooth);
 
         // ---- the ground grid ----
         // A square on the design's ground plane (XY for a Z-up design) a
@@ -1743,6 +1878,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 if (region) lookFrom(region);
             }
         });
+        canvasOfCube.addEventListener('pointercancel', () => { cubeDown = null; });
         canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
         homeButton.addEventListener('click', () => fit());
         // The arrows turn the view 90 degrees: left and right about the
@@ -1788,6 +1924,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(projectionButton, ortho ? 'Orthographic' : 'Perspective');
             if (from === to) return;
             turning.stop();
+            easing.finish();
             const offset = from.position.clone().sub(controls.target);
             if (ortho) {
                 orthographic.zoom = 1;
@@ -1815,7 +1952,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         tools.querySelectorAll('[data-cad-scene]').forEach((b) => { b.hidden = false; });
         tools.querySelector('[data-cad-export-menu]').parentElement.hidden = !canExport;
 
-        // ---- display styles, section and overhang analysis, isolate ----
+        // ---- display styles, section, overhangs, isolate ----
         // The body materials are patched once, the first time any of these
         // is used: a section's cut gets its face, and faces a printer would
         // need supports for are tinted.
@@ -1837,6 +1974,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const patched = new WeakSet();
         const edgesOf = (mesh) => mesh.parent ? mesh.parent.children.filter((c) => c.isLineSegments) : [];
         let style = 'edges';
+        // The sides of round faces, which have no edges.
+        const sides = outlines({ paint, redraw: () => render() });
+        cleanups.push(sides.stop);
         shaded = () => style !== 'xray' && style !== 'wireframe' && !seeThrough();
         function prepare(mesh) {
             const material = mesh.material;
@@ -1866,6 +2006,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Puts the current style, section and isolation on every body,
         // including bodies drawn after the style was picked.
         function dress() {
+            drawInOrder(meshes, style === 'xray' || seeThrough());
             for (const mesh of meshes) {
                 prepare(mesh);
                 const material = mesh.material;
@@ -1893,6 +2034,17 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 }
             }
         }
+        // Drawn as the edges are.
+        beforeRender.push(() => {
+            sides.show(style === 'wireframe' ? meshes : null);
+            if (style !== 'wireframe') return;
+            const { material } = sides;
+            const planes = cut.plane ? [cut.plane] : [];
+            if ((material.clippingPlanes?.length || 0) !== planes.length || material.transparent !== seeThrough()) material.needsUpdate = true;
+            material.clippingPlanes = planes;
+            material.transparent = seeThrough();
+            material.opacity = seeThrough() ? 0.25 : 1;
+        });
         let dressed = 0;
         let dressing = false;
         // A body drawn later (one loaded on request) is dressed on the next
@@ -1984,7 +2136,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Saves the view as a PNG on a white background, named for the design.
         function capture() {
             // A theme's light edges would be lost on the white.
-            const recolour = (color) => meshes.forEach((mesh) => edgesOf(mesh).forEach((edge) => edge.material.color.set(color)));
+            const recolour = (color) => {
+                meshes.forEach((mesh) => edgesOf(mesh).forEach((edge) => edge.material.color.set(color)));
+                sides.material.color.set(color);
+            };
             recolour('#1b1f24');
             render();
             const source = renderer.domElement;
@@ -2100,7 +2255,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             if (wanted !== framedFor && section.size) refreshSection();
             framedFor = wanted;
         }
-        const gapsItem = menuItem(tools.querySelector('[data-cad-inspect-menu]'), 'Gaps between parts', 'menuitemcheckbox', () => setGaps(!gaps.on),
+        const gapsItem = menuItem(tools.querySelector('[data-cad-inspect-menu]'), 'Tolerances', 'menuitemcheckbox', () => setGaps(!gaps.on),
             'How far apart the parts are. Click some to see only those', icons.tools.gaps, 'G');
         gapsItem.setAttribute('aria-checked', 'false');
         // (An older unc doesn't measure them.)
@@ -2113,7 +2268,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 setPicks([]);
                 select(null);
                 // Pulled apart, the gaps would be the view's and not the design's.
-                if (explode.on) setExplode(false);
+                if (explode.on) { setExplode(false); easing.finish(); }
                 if (isolated && !start.every((object) => isIn(object, isolated))) setIsolate(false);
             }
             gaps.set(on, start);
@@ -2308,7 +2463,9 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             }
             return inside;
         }
-        function pickSection(event, rect) {
+        // What a click there cuts along, as aim() gives it.
+        const sameSheet = remembered();
+        function cutAt(rect) {
             const ray = raycaster.ray;
             const found = [];
             const first = raycaster.intersectObjects(meshes, false).find(kept);
@@ -2334,22 +2491,40 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             // A sketch or plane lying on a face counts as in front of it.
             const named = found.find(({ distance }) => !hit || distance <= hit.distance + section.size * 1e-3);
             let base = null;
+            let lit = null;
             let said = 'Nothing flat there. Click a flat face, or a sketch or plane that is shown.';
-            if (named) base = planeOf(named.base);
-            else if (hit) {
+            if (named) {
+                base = planeOf(named.base);
+                const { kind, object } = named.base;
+                const rim = kind === 'plane' ? object.parent.children.find((one) => one.isLineSegments) : object;
+                lit = base && sameSheet([object, object.geometry.attributes.position, ...object.matrixWorld.elements], () => ({ object, rim }));
+            } else if (hit) {
                 const face = pickFace();
                 if (face ? isFlat(face) : hit.face) {
                     const normal = face ? face.normal.clone() : hit.face.normal.clone().transformDirection(toModel(hit.object));
                     base = towardsViewer({ name: 'the picked face', point: model.worldToLocal(hit.point.clone()), normal });
+                    lit = face || cornersOf(hit);
                 } else said = 'That face is curved. Click a flat one.';
             }
-            if (base) {
-                setPicking(false);
-                ignoreClicks = event.timeStamp + 400;
-                setBase(base);
-            } else section.said = said;
-            drawSectionPanel();
-            render();
+            return { lit, act({ timeStamp }) {
+                if (base) {
+                    setPicking(false);
+                    ignoreClicks = timeStamp + 400;
+                    setBase(base);
+                } else section.said = said;
+                drawSectionPanel();
+                render();
+            } };
+        }
+        // The one triangle that was hit, of a body whose faces aren't known.
+        const sameCorners = remembered();
+        function cornersOf({ object, faceIndex }) {
+            const { position } = object.geometry.attributes;
+            const matrix = toModel(object);
+            return sameCorners([object, faceIndex, position, ...matrix.elements], () => {
+                const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, faceIndex * 3 + k).applyMatrix4(matrix));
+                return { type: 'Face', segments: [], triangles: [new THREE.Triangle(a, b, c)] };
+            });
         }
 
         function drawSectionPanel() {
@@ -2447,7 +2622,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 note.textContent = section.picking ? (section.said || 'Click a flat face, or a sketch or plane that is shown. Esc to cancel.')
                     : outside ? 'This is the outside of the design. Move the slider to cut into it.'
                         : nothing ? 'Everything is cut away here. Move the slider, or flip it.'
-                            : 'Cut faces are hatched. Measuring skips what is cut away.';
+                            : '';
+                note.hidden = !note.textContent;
             };
             slider.addEventListener('input', () => {
                 section.at = section.low + (section.high - section.low) * (Number(slider.value) / 1000);
@@ -2470,13 +2646,13 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
-        // Overhang analysis, for 3D printing: faces pointing down more
+        // Overhangs, for 3D printing: faces pointing down more
         // steeply than the angle (from flat, measured from the build plate)
         // need supports. The model is printed the way up it is shown, on
         // its lowest point; faces resting there are the bed contact.
         const overhangPanel = host.querySelector('[data-cad-overhang-panel]');
         const overhang = { on: false, angle: 45, key: '', stats: null };
-        const overhangItem = menuItem(inspectMenu, 'Overhang analysis', 'menuitemcheckbox', () => setOverhang(!overhang.on),
+        const overhangItem = menuItem(inspectMenu, 'Overhangs', 'menuitemcheckbox', () => setOverhang(!overhang.on),
             'Colour faces that need supports', icons.tools.overhang, 'O');
         overhangItem.setAttribute('aria-checked', 'false');
         function bedY() {
@@ -2537,7 +2713,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const stats = overhang.stats;
             const head = el('div', 'cad-dialog-head');
             const title = el('span', 'cad-dialog-title');
-            title.append(el('span', '', 'OVERHANG ANALYSIS'));
+            title.append(el('span', '', 'OVERHANGS'));
             const close = button('cad-dialog-close', '&times;', 'End the analysis');
             close.addEventListener('click', () => setOverhang(false));
             head.append(title, close);
@@ -2650,16 +2826,16 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Keeps parts that spread out in view, zooming out from the same
         // side; a view someone has zoomed in or moved is left alone.
         function followExplode(followed) {
-            if (followed && !inView()) refit();
+            if (followed && !inView()) refit(true);
         }
         function applyExplode() {
-            const followed = explode.view === viewKey() || inView();
+            const followed = easing.on || explode.view === viewKey() || inView();
             moveExploded();
             if (explode.on) followExplode(followed);
             else if (explode.view) {
                 // Together again: back in close, if this view was framed for
                 // the parts pulled apart.
-                if (explode.view === viewKey()) refit();
+                if (easing.on || explode.view === viewKey()) refit(true);
                 explode.view = null;
             }
             refreshSection();
@@ -2754,13 +2930,33 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
+        // What Ctrl (or Cmd) does with a key, as in other programs, while the
+        // pointer is over the viewer: A selects every body that is shown, Z
+        // takes back a move of a part, and Shift+Z or Y does it again. Whether
+        // it was one of them.
+        function withCtrl(key, shift) {
+            if (key === 'a' && !shift) {
+                // The gap check takes all of them when none is picked.
+                if (gaps.on) { gaps.back(); return true; }
+                const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
+                viewLast = false;
+                chosen.take([...new Set(shown.map(rowOf))]);
+                return true;
+            }
+            if (key !== 'z' && (key !== 'y' || shift)) return false;
+            // (Not under a drag that is going on.)
+            if (!gizmo.dragging && (key === 'y' || shift ? moved.redo() : moved.undo())) replaced();
+            return true;
+        }
+
         // G, S, O, E, I and V, like F, while the pointer is over the viewer.
         document.addEventListener('keydown', (event) => {
-            if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-            if (isTyping(event.target)) return;
-            if (!viewerKeys()) return;
+            if (event.altKey || isTyping(event.target) || !viewerKeys()) return;
             const key = event.key.toLowerCase();
-            if (key === 'g' && measure.clearances) setGaps(!gaps.on);
+            if (event.metaKey || event.ctrlKey) {
+                if (!withCtrl(key, event.shiftKey)) return;
+            } else if (event.repeat) return;
+            else if (key === 'g' && measure.clearances) setGaps(!gaps.on);
             else if (key === 's') setSection(!cut.plane);
             else if (key === 'o') setOverhang(!overhang.on);
             else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);
@@ -2806,6 +3002,12 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         toolbar.observe(tools);
         cleanups.push(() => toolbar.disconnect());
         cleanups.push(() => observer.disconnect());
+        // Round faces with enough sides, for the finished bodies and for those
+        // of the step that the timeline is at.
+        const rounder = { redraw: () => render(), done() { overhang.key = ''; gaps.again(); render(); } };
+        const [finished, rolled] = [rounding(rounder), rounding(rounder)];
+        cleanups.push(() => { finished.stop(); rolled.stop(); });
+        finished.take(everyBody.map(({ object }) => object), isShown);
         resize();
         fit(from?.direction, from?.up);
         spaceMouse(view, stop.signal);
@@ -2829,9 +3031,11 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             const later = setTimeout(() => {
                 design.loadHidden({ ahead: true }).then((found) => {
                     if (destroyed || !found) return;
-                    for (const { body, object } of bodyLists.flatMap((list) => list.fill())) {
+                    const fresh = bodyLists.flatMap((list) => list.fill());
+                    for (const { body, object } of fresh) {
                         if (rolledReplaces?.(body)) markRolled(object);
                     }
+                    finished.take(fresh.map(({ object }) => object), isShown);
                     dressed = -1;
                     overhang.key = '';
                     counted();
@@ -2873,6 +3077,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 if (at >= 0) meshes.splice(at, 1);
                 letGo(object);
             }
+            rolled.stop();
             rolledObjects.length = 0;
             earlier = [];
             for (const [object, was] of rolledBodies) {
@@ -2899,6 +3104,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                     earlier.push({ component, body, object });
                     meshes.push(object.children[0]);
                 }
+                rolled.take(rolledObjects, isShown);
             }
             // The new bodies take the current style, section and overhang.
             dressed = -1;
@@ -3016,8 +3222,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         }
         const notes = [];
         if (lit) notes.push('Lit up in the canvas.');
-        notes.push(app.featureNote(step));
-        body.append(el('p', 'cad-dialog-note', notes.join(' ')));
+        if (app.featureNote) notes.push(app.featureNote(step));
+        if (notes.length) body.append(el('p', 'cad-dialog-note', notes.join(' ')));
         dialog.replaceChildren(head, body);
         dialog.hidden = false;
     }
@@ -3111,6 +3317,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             track.scrollLeft += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
         }, { passive: false });
         historyMarker(steps, viewer, design, track, items);
+        cleanups.push(fadeEdges(track));
     }
 
     // The history marker: dragged back along the timeline (or moved by
@@ -3189,8 +3396,10 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             // Scrolled into view within the timeline only, never the page.
             const strip = track.getBoundingClientRect();
             const bar = marker.getBoundingClientRect();
-            if (bar.left < strip.left) track.scrollLeft -= strip.left - bar.left + 12;
-            else if (bar.right > strip.right) track.scrollLeft += bar.right - strip.right + 12;
+            // (Clear of where its edges fade.)
+            const clear = Number.parseFloat(getComputedStyle(track).scrollPaddingLeft) || 12;
+            if (bar.left < strip.left + clear) track.scrollLeft -= strip.left + clear - bar.left;
+            else if (bar.right > strip.right - clear) track.scrollLeft += bar.right - strip.right + clear;
         };
         // Sketches follow the marker as it moves; the model (meshing, or a
         // request) waits until it settles.

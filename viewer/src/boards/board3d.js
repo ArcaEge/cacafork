@@ -326,7 +326,8 @@ export function buildBoard(board, compiled, maxTexture, look) {
     body.translate(0, 0, -thickness / 2);
     const hidden = new THREE.MeshBasicMaterial({ visible: false });
     const edge = new THREE.MeshStandardMaterial({ color: EDGE, roughness: 0.85, metalness: 0 });
-    group.add(new THREE.Mesh(body, [hidden, edge]));
+    const block = new THREE.Mesh(body, [hidden, edge]);
+    group.add(block);
     disposables.push(body, hidden, edge);
 
     const face = new THREE.ShapeGeometry(shapes, 1);
@@ -453,6 +454,8 @@ export function buildBoard(board, compiled, maxTexture, look) {
         thickness,
         parts,
         pickable,
+        // The board itself, which a part on its far side is behind.
+        block,
         boxes,
         stand,
         repaint,

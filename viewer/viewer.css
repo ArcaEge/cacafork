@@ -544,7 +544,7 @@ html.cad-locked { overflow: hidden; }
 }
 .cad-root .cad-menu-line { height: 1px; margin: calc(4 * var(--px)) 0; background: var(--cad-line); }
 
-/* Section and overhang analysis panels. */
+/* Section and overhang panels. */
 .cad-root .cad-segmented { display: flex; gap: calc(4 * var(--px)); margin-bottom: calc(8 * var(--px)); }
 .cad-root .cad-segmented .cad-tool:last-child { margin-left: auto; }
 .cad-root .cad-cut-here { margin-top: calc(8 * var(--px)); }
@@ -743,8 +743,17 @@ html.cad-locked { overflow: hidden; }
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+    --cad-fade: calc(36 * var(--px));
+    scroll-padding-inline: var(--cad-fade);
     scrollbar-width: thin;
     scrollbar-color: var(--cad-line) transparent;
+}
+/* Its edges fade where there is more to scroll to, and less so near the end of
+   it. The lengths come from fade.js. */
+.cad-root .cad-steps.is-cut {
+    mask:
+        linear-gradient(to right, transparent, #000 min(var(--cad-before), var(--cad-fade)), #000 calc(100% - min(var(--cad-after), var(--cad-fade))), transparent) top / 100% calc(100% - var(--cad-scrollbar)) no-repeat,
+        linear-gradient(#000 0 0) bottom / 100% var(--cad-scrollbar) no-repeat;
 }
 
 .cad-root .cad-steps::-webkit-scrollbar { height: calc(6 * var(--px)); }
@@ -908,6 +917,39 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-status { padding-left: calc(200 * var(--px)); }
     .cad-root .cad-tools { max-width: calc(100% - 200 * var(--px)); }
 }
+
+/* The browser dragged to another width (browser-edge.js), as far as leaves room
+   for the view cube beside it. What goes by its width follows. */
+.cad-root .cad-stage.is-browser-sized { --cad-browser-fit: min(var(--cad-browser-width), 100% - 130 * var(--px)); }
+.cad-root .cad-stage.is-browser-sized > .cad-browser { box-sizing: border-box; width: calc(var(--cad-browser-fit)); }
+.cad-root .cad-stage.is-browser-sized > .cad-status:not(.is-wide) { padding-left: calc(var(--cad-browser-fit) + 20 * var(--px)); }
+.cad-root .cad-stage.is-browser-sized > .cad-tools { max-width: calc(100% - var(--cad-browser-fit) - 24 * var(--px)); }
+/* Mostly beside the browser, to leave its scrollbar be, and wider to grab than
+   it looks. */
+.cad-root .cad-browser-edge {
+    position: absolute;
+    z-index: 2;
+    width: calc(10 * var(--px));
+    margin-left: calc(-2 * var(--px));
+    cursor: col-resize;
+    touch-action: none;
+}
+.cad-root .cad-browser-edge::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: calc(1 * var(--px));
+    width: calc(2 * var(--px));
+    border-radius: 1px;
+    background: var(--cad-pick-line);
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+.cad-root .cad-browser-edge:hover::after,
+.cad-root .cad-browser-edge.is-dragging::after,
+.cad-root .cad-browser-edge:focus-visible::after { opacity: 1; }
+.cad-root .cad-browser-edge:focus-visible { outline: 0; }
 
 /* On a phone the view cube shrinks a little. */
 @media (max-width: 560px) {
@@ -1243,6 +1285,29 @@ html.cad-locked { overflow: hidden; }
     .cad-root .cad-board-search { font-size: 16px; }
     .cad-root .cad-bom .cad-board-search { font-size: 17.6px; }
 }
+
+/* Under the lists: how the layers are drawn, and the selection filter. */
+/* (Short of room, the lists give way first, and keep a few rows.) */
+.cad-root .cad-board-tabbed:has(~ .cad-board-filter) { flex: 0 1000 auto; min-height: calc(92 * var(--px)); }
+.cad-root .cad-board-looks {
+    flex: none;
+    padding: calc(5 * var(--px)) calc(8 * var(--px));
+    border-top: 1px solid var(--cad-line-soft);
+}
+.cad-root .cad-board-look { display: grid; grid-template-columns: calc(56 * var(--px)) minmax(0, 1fr); align-items: center; min-height: calc(24 * var(--px)); color: var(--cad-ink-2); }
+.cad-root .cad-board-look .cad-slider { margin: 0; }
+.cad-root .cad-board-look .cad-slider:disabled { opacity: 0.45; }
+.cad-root .cad-board-look .cad-board-pair { display: flex; }
+.cad-root .cad-board-look .cad-tool { flex: 1; justify-content: center; padding: calc(2 * var(--px)) calc(4 * var(--px)); font-size: calc(11.5 * var(--px)); }
+.cad-root .cad-board-filter { flex: 0 1 auto; min-height: calc(24 * var(--px)); overflow-y: auto; border-top: 1px solid var(--cad-line-soft); }
+.cad-root .cad-board-checks { display: grid; grid-template-columns: 1fr 1fr; padding: calc(4 * var(--px)) calc(6 * var(--px)); }
+.cad-root .cad-board-check { display: flex; align-items: center; gap: calc(5 * var(--px)); min-height: calc(20 * var(--px)); padding: 0 calc(2 * var(--px)); border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.cad-root .cad-board-check:hover { background: var(--cad-hover); }
+.cad-root .cad-board-check input { flex: none; width: calc(13 * var(--px)); height: calc(13 * var(--px)); margin: 0; accent-color: var(--cad-pick-line); cursor: pointer; }
+.cad-root .cad-board-check span { overflow: hidden; text-overflow: ellipsis; }
+/* What kept a click from picking anything. */
+.cad-root .cad-board-check.is-flashing { animation: cad-board-flash 300ms ease-in-out 3; }
+@keyframes cad-board-flash { 50% { background: var(--cad-pick); box-shadow: inset 0 0 0 1px var(--cad-pick-line); } }
 
 /* A row that is a button from end to end, or a part of one that is. */
 .cad-root button.cad-board-row {

@@ -170,6 +170,11 @@ class Surface {
     }
 }
 
+// How much of what is behind shows: what isn't selected, and KiCad's inactive layers and, in them, the outline.
+const UNPICKED = 0.35;
+const INACTIVE = 0.2;
+const INACTIVE_OUTLINE = 0.3;
+
 export class BoardCanvas extends Surface {
     #scratch = document.createElement('canvas');
 
@@ -180,14 +185,17 @@ export class BoardCanvas extends Surface {
         this.compiled = compiled;
     }
 
-    #drawLayer(ctx, layer, color, world, hairline, minWidth = 0) {
+    // `pours` is how solid filled areas are, from 0 to 1.
+    #drawChunks(ctx, chunks, color, view, world, minWidth, pours) {
+        const hairline = 1 / (view.zoom * this.dpr);
         ctx.fillStyle = color;
         ctx.strokeStyle = color;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        for (const chunk of layer.chunks) {
-            if (!intersects(chunk.bounds, world)) continue;
+        for (const chunk of chunks) {
+            if ((chunk.pour && !pours) || !intersects(chunk.bounds, world)) continue;
             ctx.globalCompositeOperation = chunk.clear ? 'destination-out' : 'source-over';
+            ctx.globalAlpha = chunk.pour && !chunk.clear ? pours : 1;
             if (chunk.fill) ctx.fill(chunk.fill);
             for (const { w, path } of chunk.strokes) {
                 ctx.lineWidth = Math.max(w, minWidth);
@@ -198,18 +206,13 @@ export class BoardCanvas extends Surface {
                 ctx.stroke(chunk.hairlines);
             }
         }
+        ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
     }
 
-    #paintLayer(layer, color, alpha, view, world, minWidth = 0) {
-        const ctx = this.ctx;
-        const hairline = 1 / (view.zoom * this.dpr);
-        if (alpha >= 1 && !layer.hasClear) {
-            this.place(ctx, view);
-            ctx.globalAlpha = 1;
-            this.#drawLayer(ctx, layer, color, world, hairline, minWidth);
-            return;
-        }
+    // Drawn on a canvas of its own first, so that what overlaps in it is no more solid there.
+    #through(alpha, view, draw) {
+        const { ctx } = this;
         const s = this.#scratch;
         if (s.width !== this.canvas.width || s.height !== this.canvas.height) {
             s.width = this.canvas.width;
@@ -219,11 +222,28 @@ export class BoardCanvas extends Surface {
         sc.setTransform(1, 0, 0, 1, 0, 0);
         sc.clearRect(0, 0, s.width, s.height);
         this.place(sc, view);
-        this.#drawLayer(sc, layer, color, world, hairline, minWidth);
+        draw(sc);
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = alpha;
         ctx.drawImage(s, 0, 0);
         ctx.globalAlpha = 1;
+    }
+
+    #paintLayer(layer, color, alpha, pours, view, world, minWidth = 0) {
+        const { ctx } = this;
+        const draw = (to, chunks, solid) => this.#drawChunks(to, chunks, color, view, world, minWidth, solid);
+        if (alpha < 1 || layer.hasClear) {
+            this.#through(alpha, view, (to) => draw(to, layer.chunks, pours));
+            return;
+        }
+        let { chunks } = layer;
+        // (Areas whose edges are strokes, as an interactive BOM's can be.)
+        if (pours > 0 && pours < 1 && chunks.some(({ pour, strokes }) => pour && strokes.length)) {
+            this.#through(pours, view, (to) => draw(to, chunks.filter(({ pour }) => pour), 1));
+            chunks = chunks.filter(({ pour }) => !pour);
+        }
+        this.place(ctx, view);
+        draw(ctx, chunks, pours);
     }
 
     // Holes are drawn as plain dark openings; a via's or pad's ring is its copper.
@@ -243,34 +263,62 @@ export class BoardCanvas extends Surface {
         }
     }
 
-    render({ view, visible, holes, selection, measure }) {
-        const ctx = this.ctx;
+    #paintRule(path, color, view, width = 1) {
+        const { ctx } = this;
+        this.place(ctx, view);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width / view.zoom;
+        ctx.stroke(path);
+    }
+
+    // Lets so much of what is drawn so far show.
+    #fade(left) {
+        const { ctx } = this;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1 - left;
+        ctx.fillStyle = this.colours.backdrop;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.globalAlpha = 1;
+    }
+
+    // `top` is the active layer, and `inactive` what becomes of the others: normal, dim or hide.
+    render({ view, visible, top = -1, inactive = 'normal', pours = 1, holes, selection, measure }) {
+        const { ctx, board, compiled, colours } = this;
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = this.colours.backdrop;
+        ctx.fillStyle = colours.backdrop;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         const world = this.visibleWorld(view);
-        const order = drawOrder(this.board.layers, view.flipped);
-        const dim = selection ? 0.35 : 1;
-        const outline = (index) => (this.board.layers[index].kind === 'edge' ? OUTLINE_WIDTH : 0);
-        for (const index of order) {
-            if (!visible[index]) continue;
-            const layer = this.compiled.layers[index];
-            if (!layer || layer.count === 0) continue;
-            const { colour, alpha } = layerColour(this.board.layers[index], this.colours);
-            this.#paintLayer(layer, colour, alpha * dim, view, world, outline(index));
+        const order = drawOrder(board.layers, top).filter((index) => visible[index]);
+        const isEdge = (index) => board.layers[index].kind === 'edge';
+        const paint = (index, share = 1) => {
+            const { colour, alpha } = layerColour(board.layers[index], colours);
+            const layer = compiled.layers[index];
+            if (layer?.count) this.#paintLayer(layer, colour, alpha * share, pours, view, world, isEdge(index) ? OUTLINE_WIDTH : 0);
+            if (share === 1) for (const rule of compiled.rules ?? []) if (rule.layers.includes(index)) this.#paintRule(rule.path, colour, view);
+        };
+        if (inactive === 'normal') for (const index of order) paint(index);
+        else {
+            const others = order.filter((index) => index !== top);
+            if (inactive === 'dim') {
+                for (const index of others) if (!isEdge(index)) paint(index);
+                this.#fade(INACTIVE);
+            }
+            for (const index of others) if (isEdge(index)) paint(index, INACTIVE_OUTLINE);
+            if (visible[top]) paint(top);
         }
-        if (holes) this.#paintHoles(this.compiled.holes, view);
+        if (holes) this.#paintHoles(compiled.holes, view);
         if (selection) {
+            this.#fade(UNPICKED);
             for (const index of order) {
                 const layer = selection.layers[index];
-                if (!layer || !visible[index]) continue;
-                this.#paintLayer(layer, this.colours.picked, 1, view, world, outline(index));
+                if (layer) this.#paintLayer(layer, colours.picked, 1, pours, view, world, isEdge(index) ? OUTLINE_WIDTH : 0);
             }
             if (selection.holes && holes) this.#paintHoles(selection.holes, view);
+            if (selection.rule) this.#paintRule(selection.rule, colours.picked, view, 2);
         }
-        this.paintMeasure(measure ?? [], view, this.colours.measured);
+        this.paintMeasure(measure ?? [], view, colours.measured);
         this.painted = { ...view };
     }
 }

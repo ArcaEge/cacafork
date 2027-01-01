@@ -1,6 +1,7 @@
 import { button, decorate, el } from '../dom.js';
 import { layerColour } from './colours.js';
 import { compileBoard, compileHoles, compileItems } from './compile.js';
+import { selectionFilter } from './filter.js';
 import { layerTitle, listOrder } from './layers.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, mm, plural, ruler, searchList, tabbed, toggle } from './parts.js';
@@ -8,21 +9,21 @@ import { BoardPicker, snapPoint } from './pick.js';
 import { BoardCanvas } from './render.js';
 import { space } from './space.js';
 
-// A board, layer over layer: which show, and what is on them. Clicking copper
-// lights up everything it is joined to.
+// A board, layer over layer: which show, and what is on them. It goes by how KiCad's
+// own editor does it: every layer shows, the active one is on top, filled areas are
+// see-through, and a filter says what a click can pick. Clicking copper lights up
+// everything it is joined to.
 
 const DRAWN = new Set(['copper', 'silk', 'edge']);
 
-// The layers to look at from one side: its silkscreen and copper, and the outline.
+// How solid KiCad draws filled areas, until it is told otherwise.
+const POURS = 0.6;
+
+// The layers of one side alone, as an interactive BOM shows them: its silkscreen and
+// copper, and the outline.
 export function fromSide(board, side) {
     return board.layers.map((layer) => layer.kind === 'edge' || (DRAWN.has(layer.kind) && layer.side === side));
 }
-
-// (A file by itself shows whatever it is.)
-const everything = (board) => {
-    const usual = board.layers.map((layer) => DRAWN.has(layer.kind));
-    return usual.some((on, k) => on && board.items.some((item) => item.layer === k)) ? usual : board.layers.map(() => true);
-};
 
 function boundsOf(board) {
     if (hasArea(board.bounds)) return board.bounds;
@@ -52,7 +53,8 @@ const group = (list) => {
     return at;
 };
 
-export function boardPane(host, { board, measures = true, colours, icons, connect, onPart = () => {}, signal }) {
+// `bySide` shows one side of the board at a time.
+export function boardPane(host, { board, measures = true, bySide = false, colours, icons, connect, onPart = () => {}, signal }) {
     const canvas = el('canvas', 'cad-board-canvas');
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', 'The board');
@@ -70,10 +72,14 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
     host.append(canvas, side, panels);
 
     const whole = compileBoard(board);
-    let bare = null;
+    const drawn = board.layers.map((layer, k) => whole.layers[k].count > 0 || whole.rules.some(({ layers }) => layers.includes(k)));
     let fills = true;
+    let pours = POURS;
     let flipped = false;
-    let visible = everything(board);
+    let visible = board.layers.map(() => true);
+    // The active layer, on top of the others, and what becomes of those.
+    let top = -1;
+    let inactive = 'normal';
     let selected = null;
     let selection = null;
     // What touches what, for a board whose files don't name its nets.
@@ -84,10 +90,17 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
     const holesShown = () => board.layers.some((layer, k) => visible[k] && (layer.kind === 'copper' || layer.kind === 'edge')) || !board.layers.length;
     // (Worked out when first asked for: each is a walk over the whole board.)
     let kept = null;
-    const byPart = () => {
-        kept ??= { items: group(board.items.map((item) => item.part)), holes: group(board.holes.map((hole) => hole.part)) };
-        return kept;
+    const by = (what) => {
+        kept ??= {};
+        kept[what] ??= { items: group(board.items.map((item) => item[what])), holes: group(board.holes.map((hole) => hole[what])) };
+        return kept[what];
     };
+    const solid = () => (fills ? pours : 0);
+
+    const pickAt = (x, y, view) => picker.pick(x, y, {
+        pixel: 1 / view.zoom, visible, top, alone: inactive !== 'normal', pours: solid() > 0, holes: holesShown(),
+        room: { width: surface.width / view.zoom, height: surface.height / view.zoom }, allows: filter.allows,
+    });
 
     const ground = space(canvas, {
         signal,
@@ -98,17 +111,17 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
             flipped,
             background: colours.backdrop,
             draw(view) {
-                surface.compiled = fills ? whole : bare;
-                surface.render({ view, visible, holes: holesShown(), selection, measure: tape.points });
+                surface.render({ view, visible, top, inactive, pours: solid(), holes: holesShown(), selection, measure: tape.points });
             },
         }),
         click(x, y, view) {
             if (tape.on) { tape.click(snapPoint(board, visible, x, y, 8 / view.zoom)); return; }
-            const hit = picker.pick(x, y, 4 / view.zoom, visible, flipped, holesShown());
-            const pour = hit && 'item' in hit && !fills && board.items[hit.item].kind === 'zone';
-            choose(pour ? null : hit);
+            const { pick, refused } = pickAt(x, y, view);
+            filter.flash(refused);
+            choose(pick);
         },
     });
+    const filter = selectionFilter(board, () => ground.request());
     const tape = ruler(measuring, () => { rule.set(tape.on); canvas.classList.toggle('is-measuring', tape.on); ground.request(); });
 
     // ---- what is selected ----
@@ -134,19 +147,31 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
 
     const indices = (list, test) => list.flatMap((one, k) => (test(one, k) ? [k] : []));
 
-    // What lights up for a pick, and what the panel says of it.
-    function about(pick) {
+    // What lights up for a pick, as { lit, parts, hole, item, copper, net }: a part, all that a piece of copper is joined
+    // to, or the thing alone. `net` is its number, or true for what connect.js found.
+    function reached(pick) {
+        const parts = pick.parts ?? (pick.part === undefined ? null : [pick.part]);
+        if (parts) return { parts, lit: { items: parts.flatMap((k) => by('part').items.get(k) ?? []), holes: parts.flatMap((k) => by('part').holes.get(k) ?? []) } };
         const hole = 'hole' in pick ? board.holes[pick.hole] : null;
         const item = 'item' in pick ? board.items[pick.item] : null;
-        const layer = item && board.layers[item.layer];
-        const copper = hole ? hole.plated : layer?.kind === 'copper';
-        const part = pick.part ?? hole?.part ?? item?.part;
+        const copper = hole ? hole.plated : item?.kind === 'pad' || board.layers[item?.layer]?.kind === 'copper';
         const net = pick.net ?? (copper ? (hole ?? item).net : undefined);
+        if (net !== undefined) return { hole, item, copper, net, lit: { items: by('net').items.get(net) ?? [], holes: by('net').holes.get(net) ?? [] } };
+        const whichGroup = copper && joined ? (hole ? joined.holeGroup[pick.hole] : joined.group[pick.item]) : -1;
+        if (whichGroup >= 0) return { hole, item, copper, net: true, lit: { items: indices(board.items, (one, k) => joined.group[k] === whichGroup), holes: indices(board.holes, (one, k) => joined.holeGroup[k] === whichGroup) } };
+        const thing = (hole ?? item).thing;
+        return { hole, item, copper, lit: thing !== undefined ? { items: picker.shapesOf(thing), holes: picker.holesOf(thing) } : { items: item ? [pick.item] : [], holes: hole ? [pick.hole] : [] } };
+    }
 
-        if (pick.parts || (part !== undefined && net === undefined && !copper)) {
-            const parts = pick.parts ?? [part];
-            const lit = { items: parts.flatMap((k) => byPart().items.get(k) ?? []), holes: parts.flatMap((k) => byPart().holes.get(k) ?? []) };
-            if (pick.parts?.length > 1) return { lit, says: null };
+    // What lights up for a pick, and what the panel says of it.
+    function about(pick) {
+        if (pick.rule !== undefined) {
+            const { name, layers, bars } = board.rules[pick.rule];
+            return { lit: { items: [], holes: [] }, says: { title: 'Rule area', detail: name, facts: [['Keeps out', bars.join(', ')], ['Layers', layers.map((k) => layerTitle(board.layers[k])).join(', ')]] } };
+        }
+        const { lit, parts, hole, item, copper, net } = reached(pick);
+        if (parts) {
+            if (parts.length > 1) return { lit, says: null };
             const { value, footprint, side: on, x, y, rotation, props = [] } = board.parts[parts[0]];
             return {
                 lit,
@@ -159,32 +184,33 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
             };
         }
 
-        const width = item?.shape.t === 'line' && item.shape.w > 0 && measures ? mm(item.shape.w, 3) : null;
+        const layer = item && board.layers[item.layer];
+        const width = item?.shape.t === 'line' && item.shape.w > 0 && item.kind !== 'text' && measures ? mm(item.shape.w, 3) : null;
         const facts = [];
         let title;
         if (hole) {
             title = hole.via ? 'Via' : `${hole.plated ? 'Plated' : 'Unplated'} ${hole.x2 === undefined ? 'hole' : 'slot'}`;
             if (measures) facts.push([hole.x2 === undefined ? 'Hole' : 'Slot', mm(hole.r * 2, 3)], ['Across', hole.reach && mm(hole.reach * 2, 3)]);
         } else if (item) {
-            title = { pad: 'Pad', track: 'Track', via: 'Via', zone: 'Filled area', text: 'Text' }[item.kind] ?? 'Drawing';
-            facts.push(['Layer', layerTitle(layer)], ['Width', width], ['File', layer.label !== layer.name && layer.label]);
+            title = { pad: 'Pad', track: 'Track', via: 'Via', zone: 'Filled area', text: 'Text', dimension: 'Dimension' }[item.kind] ?? 'Drawing';
+            facts.push(['Says', board.things?.[item.thing]?.text], ['Layer', layerTitle(layer)], ['Width', width], ['File', layer.label !== layer.name && layer.label]);
         }
+        const part = (hole ?? item)?.part;
         if (part !== undefined) facts.unshift(['Part', [nameOf(part), (hole ?? item)?.pad].filter(Boolean).join(' pad ')]);
 
-        if (net !== undefined) {
-            const lit = { items: indices(board.items, (one) => one.net === net), holes: indices(board.holes, (one) => one.net === net) };
+        if (net === undefined) {
+            if (copper && !joined) {
+                connect().then((found) => { joined = found; if (selected === pick) choose(pick); }, () => {});
+                return { lit, says: { title, facts, note: "Working out what it's joined to…" } };
+            }
+            return { lit, says: { title, facts } };
+        }
+        if (typeof net === 'number') {
             const vias = lit.holes.filter((k) => board.holes[k].via).length;
             const tracks = lit.items.filter((k) => board.items[k].kind === 'track').length;
             facts.push(['Net', title && board.nets[net]], ['Made of', [tracks && plural(tracks, 'track'), vias && plural(vias, 'via')].filter(Boolean).join(', ')]);
             return { lit, says: { title: title ?? board.nets[net], detail: title ? '' : 'Net', facts, lists: [{ title: 'Joins', rows: padsOf(lit) }] } };
         }
-        if (copper && !joined) {
-            connect().then((found) => { joined = found; if (selected === pick) choose(pick); }, () => {});
-            return { lit: item ? { items: [pick.item], holes: [] } : { items: [], holes: [pick.hole] }, says: { title, facts, note: "Working out what it's joined to…" } };
-        }
-        const whichGroup = copper ? (hole ? joined.holeGroup[pick.hole] : joined.group[pick.item]) : -1;
-        if (whichGroup < 0) return { lit: item ? { items: [pick.item], holes: [] } : { items: [], holes: [pick.hole] }, says: { title, facts } };
-        const lit = { items: indices(board.items, (one, k) => joined.group[k] === whichGroup), holes: indices(board.holes, (one, k) => joined.holeGroup[k] === whichGroup) };
         const layers = new Set(lit.items.map((k) => board.items[k].layer)).size;
         facts.push(['Joined to', `${plural(lit.items.length + lit.holes.length - 1, 'other shape')} on ${plural(layers, 'layer')}`]);
         return { lit, says: { title, facts, lists: [{ title: 'Joins', rows: padsOf(lit) }] } };
@@ -198,10 +224,11 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
         if (pick) {
             const { lit, says } = about(pick);
             const perLayer = board.layers.map(() => []);
-            for (const k of lit.items) if (fills || board.items[k].kind !== 'zone') perLayer[board.items[k].layer].push(k);
+            for (const k of lit.items) perLayer[board.items[k].layer].push(k);
             selection = {
                 layers: perLayer.map((list) => (list.length ? compileItems(board.items, list) : null)),
                 holes: lit.holes.length ? compileHoles(lit.holes.map((k) => board.holes[k])) : null,
+                rule: whole.rules[pick.rule]?.path,
             };
             if (says) describe(info, says, () => choose(null));
             part = pick.part ?? ('item' in pick ? board.items[pick.item].part : 'hole' in pick ? board.holes[pick.hole].part : undefined);
@@ -217,49 +244,42 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
 
     const lists = {};
     const rows = [];
-    // The layers as they were before one was shown by itself.
-    let before = null;
 
     function sync() {
-        rows.forEach(({ row, bulb, name, k }) => {
+        for (const { row, line, bulb, words, name, k } of rows) {
             row.classList.toggle('is-off', !visible[k]);
+            line.classList.toggle('is-selected', k === top);
+            if (k === top) words.setAttribute('aria-current', 'true'); else words.removeAttribute('aria-current');
             bulb.setAttribute('aria-pressed', String(visible[k]));
             bulb.title = `${visible[k] ? 'Hide' : 'Show'} ${name}`;
             bulb.setAttribute('aria-label', bulb.title);
-        });
+        }
         ground.request();
-    }
-    function show(next) {
-        before = null;
-        visible = next;
-        sync();
     }
 
     function layerList(body) {
         const list = el('ul', 'cad-tree');
         for (const k of listOrder(board.layers)) {
             const layer = board.layers[k];
-            if (!whole.layers[k].count) continue;
+            if (!drawn[k]) continue;
             const name = layerTitle(layer);
-            const item = el('li', 'cad-node is-leaf');
-            const row = el('div', 'cad-row cad-board-layer');
+            const row = el('li', 'cad-node is-leaf');
+            const line = el('div', 'cad-row cad-board-layer');
             const bulb = button('cad-bulb', icons.tree.bulb, '');
-            bulb.addEventListener('click', () => show(visible.map((on, i) => (i === k ? !on : on))));
+            bulb.addEventListener('click', () => { visible = visible.map((on, i) => (i === k ? !on : on)); sync(); });
             const swatch = el('span', 'cad-swatch');
             const words = el('button', 'cad-name cad-board-only', name);
             words.type = 'button';
-            words.title = [`Show only ${name}`, layer.label && layer.label !== layer.name ? layer.label : layer.name].join(' · ');
+            words.title = [`Bring ${name} to the top`, layer.label && layer.label !== layer.name ? layer.label : layer.name].join(' · ');
             words.addEventListener('click', () => {
-                const alone = visible[k] && visible.every((on, i) => on === (i === k));
-                if (alone && before) { show(before); return; }
-                const last = before ?? visible;
-                show(visible.map((on, i) => i === k));
-                before = last;
+                top = k;
+                visible = visible.map((on, i) => on || i === k);
+                sync();
             });
-            row.append(bulb, swatch, words);
-            item.append(row);
-            list.append(item);
-            rows.push({ row: item, bulb, name, k, swatch });
+            line.append(bulb, swatch, words);
+            row.append(line);
+            list.append(row);
+            rows.push({ row, line, bulb, words, name, k, swatch });
         }
         body.append(list);
         for (const note of board.notes) body.append(el('p', 'cad-note', note));
@@ -284,6 +304,39 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
         ...(netRows.length ? [listTab('nets', 'nets', netRows, ({ id }) => choose({ net: id }))] : []),
     ]));
 
+    // How the layers are drawn, and what can be picked, whichever list is open.
+    const looks = el('div', 'cad-board-looks');
+    const hasPours = board.items.some((item) => item.kind === 'zone');
+    const slider = el('input', 'cad-slider');
+    if (hasPours) {
+        Object.assign(slider, { type: 'range', min: '0', max: '100', value: String(POURS * 100), title: 'How solid the filled areas are' });
+        slider.addEventListener('input', () => { pours = Number(slider.value) / 100; ground.request(); });
+        const row = el('label', 'cad-board-look');
+        row.append(el('span', '', 'Zones'), slider);
+        looks.append(row);
+    }
+    if (drawn.filter(Boolean).length > 1) {
+        const row = el('div', 'cad-board-look');
+        const ways = el('span', 'cad-board-pair');
+        ways.setAttribute('role', 'group');
+        ways.setAttribute('aria-label', 'Inactive layers');
+        const all = { normal: ['Normal', 'Show every layer as it is'], dim: ['Dim', 'Dim every layer but the active one'], hide: ['Hide', 'Show only the active layer'] };
+        const choices = Object.entries(all).map(([way, [words, title]]) => [way, toggle(words, title, () => turn(way))]);
+        const turn = (way) => {
+            inactive = way;
+            for (const [other, { set }] of choices) set(other === way);
+            ground.request();
+        };
+        for (const [way, { node, set }] of choices) { set(way === inactive); ways.append(node); }
+        row.append(el('span', '', 'Inactive'), ways);
+        looks.append(row);
+    }
+    if (looks.firstChild) side.append(looks);
+    if (filter.box) {
+        filter.box.open = host.clientWidth > 720;
+        side.append(filter.box);
+    }
+
     // ---- the toolbar ----
 
     const sides = { top: null, bottom: null };
@@ -292,10 +345,14 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
         sides.top?.set(!flipped);
         sides.bottom?.set(flipped);
         canvas.setAttribute('aria-label', flipped ? 'The board from below' : 'The board from above');
-        show(fromSide(board, from));
+        // That side comes to the top with its copper, or what it has in its place.
+        const own = listOrder(board.layers).filter((k) => drawn[k] && board.layers[k].side === from);
+        top = own.find((k) => board.layers[k].kind === 'copper') ?? own[0] ?? top;
+        if (bySide) visible = fromSide(board, from);
+        sync();
         ground.turn();
     }
-    const has = (from) => board.layers.some((layer, k) => layer.side === from && DRAWN.has(layer.kind) && whole.layers[k].count);
+    const has = (from) => board.layers.some((layer, k) => layer.side === from && DRAWN.has(layer.kind) && drawn[k]);
     const tools = [];
     if (has('top') && has('bottom')) {
         sides.top = toggle('Top', 'From above', () => see('top'));
@@ -304,19 +361,15 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
         pair.append(sides.top.node, sides.bottom.node);
         tools.push(pair);
     }
-    if (board.items.some((item) => item.kind === 'zone')) {
-        const pours = toggle('Fills', 'Show or hide the filled areas of copper', (on) => {
+    if (hasPours) {
+        const pour = toggle('Fills', 'Show or hide the filled areas of copper', (on) => {
             fills = on;
-            if (!on) {
-                const perLayer = board.layers.map(() => []);
-                board.items.forEach((item, k) => { if (item.kind !== 'zone') perLayer[item.layer].push(k); });
-                bare ??= { layers: perLayer.map((list) => compileItems(board.items, list)), holes: whole.holes };
-            }
-            pours.set(on);
-            choose(selected, { tell: false });
+            slider.disabled = !on;
+            pour.set(on);
+            ground.request();
         });
-        pours.set(true);
-        tools.push(decorate(pours.node, icons.tools.fills));
+        pour.set(true);
+        tools.push(decorate(pour.node, icons.tools.fills));
     }
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
     if (measures) tools.push(decorate(rule.node, icons.tools.measure, 'M'));
@@ -327,6 +380,11 @@ export function boardPane(host, { board, measures = true, colours, icons, connec
     tools.push(decorate(fit, icons.tools.fit));
 
     if (sides.top) see('top');
+    else {
+        const first = listOrder(board.layers).filter((k) => drawn[k]);
+        top = first.find((k) => board.layers[k].kind === 'copper') ?? first[0] ?? -1;
+        sync();
+    }
 
     return {
         tools,

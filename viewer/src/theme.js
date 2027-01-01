@@ -16,6 +16,9 @@ const VARIABLES = {
     picked: ['--cad-3d-picked', '#ff8a00'],
     measured: ['--cad-3d-measured', '#18b4ff'],
     between: ['--cad-3d-between', '#ff3d7f'],
+    // What a click would select, and the line around that.
+    lit: ['--cad-3d-lit', '#ffffff'],
+    litRim: ['--cad-3d-lit-rim', '#0b0e11'],
     // The outline of what a section cuts through.
     cut: ['--cad-3d-cut', '#0b0e11'],
     // Overhangs: what needs support, and what rests on the plate.

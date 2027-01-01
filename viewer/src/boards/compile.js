@@ -74,16 +74,21 @@ export class ShapeBatch {
     }
 }
 
+// Filled areas are in chunks of their own, as they can be seen through, and go under the rest of their layer. Where
+// something is cleared, the order is part of the drawing and is kept.
 export function compileItems(items, indices) {
+    const isPour = (i) => items[i].kind === 'zone';
+    if (indices.some(isPour) && !indices.some((i) => items[i].clear)) indices = [...indices.filter(isPour), ...indices.filter((i) => !isPour(i))];
     const chunks = [];
     let batch = new ShapeBatch();
     let bounds = emptyBounds();
     let count = 0;
     let clear = false;
+    let pour = false;
     let hasClear = false;
     const flush = () => {
         if (count === 0) return;
-        chunks.push({ bounds, fill: batch.fill, strokes: batch.strokeList(), hairlines: batch.hairlines, clear });
+        chunks.push({ bounds, fill: batch.fill, strokes: batch.strokeList(), hairlines: batch.hairlines, clear, pour });
         batch = new ShapeBatch();
         bounds = emptyBounds();
         count = 0;
@@ -91,9 +96,10 @@ export function compileItems(items, indices) {
     for (const i of indices) {
         const item = items[i];
         const itemClear = Boolean(item.clear);
-        if (itemClear !== clear || count >= CHUNK) {
+        if (itemClear !== clear || isPour(i) !== pour || count >= CHUNK) {
             flush();
             clear = itemClear;
+            pour = isPour(i);
         }
         if (itemClear) hasClear = true;
         batch.add(item.shape);
@@ -102,6 +108,45 @@ export function compileItems(items, indices) {
     }
     flush();
     return { chunks, hasClear, count: indices.length };
+}
+
+// The lines KiCad hatches an area with: short ones in from its edge, or whole ones right across it.
+export function hatchLines(rings, style, pitch) {
+    const lines = [];
+    if (style === 'none' || !(pitch > 0)) return lines;
+    // Each line goes up to the right, and is where x + y is so much.
+    const gap = style === 'full' ? pitch * 2 : pitch;
+    const sums = rings.flatMap((ring) => Array.from({ length: ring.length / 2 }, (_, k) => ring[k * 2] + ring[k * 2 + 1]));
+    const [least, most] = [sums.reduce((a, b) => Math.min(a, b), Infinity), sums.reduce((a, b) => Math.max(a, b), -Infinity)];
+    // (A huge area with a tiny pitch would be thousands of lines too close to tell apart.)
+    const step = Math.max(gap, (most - least) / 2000);
+    for (let sum = least + step / 2; sum < most; sum += step) {
+        const across = [];
+        for (const ring of rings) {
+            for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+                const [a, b] = [ring[j] + ring[j + 1] - sum, ring[i] + ring[i + 1] - sum];
+                if (a > 0 !== b > 0) across.push(ring[j] + ((ring[i] - ring[j]) * a) / (a - b));
+            }
+        }
+        across.sort((a, b) => a - b);
+        for (let k = 0; k + 1 < across.length; k += 2) {
+            const [from, to] = [across[k], across[k + 1]];
+            const spans = style === 'full' || to - from < pitch * 2 ? [[from, to]] : [[from, from + pitch], [to - pitch, to]];
+            for (const [x1, x2] of spans) lines.push([x1, sum - x1, x2, sum - x2]);
+        }
+    }
+    return lines;
+}
+
+// A rule area, as the lines KiCad draws for one.
+export function compileRule({ rings, hatch, pitch }) {
+    const path = new Path2D();
+    for (const ring of rings) addRing(path, ring, true);
+    for (const [x1, y1, x2, y2] of hatchLines(rings, hatch, pitch)) {
+        path.moveTo(x1, y1);
+        path.lineTo(x2, y2);
+    }
+    return path;
 }
 
 export function compileHoles(holes) {
@@ -123,6 +168,7 @@ export function compileBoard(board) {
     return {
         layers: perLayer.map((indices) => compileItems(board.items, indices)),
         holes: compileHoles(board.holes),
+        rules: (board.rules ?? []).map(({ layers, ...rule }) => ({ layers, path: compileRule(rule) })),
     };
 }
 

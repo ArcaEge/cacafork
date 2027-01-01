@@ -10,7 +10,7 @@
 > [!WARNING]
 > this is entirely vibecoded, do with that what you will. no promises on quality, I just needed a quick tool
 
-Online viewer for Fusion, FreeCAD, SolidWorks, STEP, IGES, BREP, STL, 3MF, OBJ, PLY, glTF, DXF and G-code files, in beta (so they may be drawn wrong or not open) for Parasolid (x_t and x_b), Inventor, CATIA, NX, Creo, Solid Edge, Rhino, SketchUp, Alibre, IronCAD, Shapr3D, SolidCraft, ACIS, eDrawings, 3DXML and OpenUSD files, and for KiCad boards and schematics, Gerber files and interactive BOMs (ibom.html), with KiCad's parts in 3D, on their own, in a folder or in a zip (or a zip in any of those), from a link or from a repo. Also opens Markdown, code and CSV files (with what a parts list adds up to, looking up LCSC parts' prices), and the pictures, SVG, Krita, sound and video files that come with them. Supports loading bodies, timeline (played through, or the design at any step of it), measuring, the gaps between parts, sections, overhangs and an exploded view, and turning it all with a SpaceMouse. Uses [unc](https://github.com/ArcaEge/unc) to read + parse the files and compute timeline operations, this acts as the frontend to that. The circuit board viewer is borrowed from Hack Club's [fart](https://github.com/hackclub/fart) ([boards/NOTICES.md](boards/NOTICES.md)).
+Online viewer for Fusion, FreeCAD, SolidWorks, STEP, IGES, BREP, STL, 3MF, OBJ, PLY, glTF, DXF and G-code files, in beta (so they may be drawn wrong or not open) for Parasolid (x_t and x_b), Inventor, CATIA, NX, Creo, Solid Edge, Rhino, SketchUp, Alibre, IronCAD, Shapr3D, SolidCraft, ACIS, eDrawings, 3DXML and OpenUSD files, and for KiCad boards and schematics, Gerber files and interactive BOMs (ibom.html), with KiCad's parts in 3D, on their own, in a folder or in a zip (or a zip in any of those), from a link or from a repo. Also opens Markdown, code and CSV files (with what a parts list adds up to, looking up LCSC parts' prices), and the pictures, SVG, Krita, sound and video files that come with them. Supports loading bodies, timeline (played through, or the design at any step of it), measuring, tolerances, sections, overhangs and an exploded view, and turning it all with a SpaceMouse. Uses [unc](https://github.com/ArcaEge/unc) to read + parse the files and compute timeline operations, this acts as the frontend to that. The circuit board viewer is borrowed from Hack Club's [fart](https://github.com/hackclub/fart) ([boards/NOTICES.md](boards/NOTICES.md)).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
@@ -32,7 +32,7 @@ Online viewer for Fusion, FreeCAD, SolidWorks, STEP, IGES, BREP, STL, 3MF, OBJ, 
 ## Run it
 
 ```sh
-docker run -p 8080:8080 ghcr.io/arcaege/caca
+docker run -p 8080:8080 ghcr.io/hackclub/caca
 ```
 
 Then open http://localhost:8080. [docs/hosting.md](docs/hosting.md) has the settings, and how to host it as plain static files.

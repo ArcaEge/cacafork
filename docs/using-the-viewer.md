@@ -1,6 +1,6 @@
 # Using the viewer
 
-`@arcaege/caca` puts a CAD viewer in an element of your page. It needs `@arcaege/unc` and `three` beside it, and its stylesheet, `@arcaege/caca/viewer.css`.
+`@arcaege/caca` puts a CAD viewer in an element of your page. It needs `@arcaege/unc` (0.2.5 or newer) and `three` beside it, and its stylesheet, `@arcaege/caca/viewer.css`.
 
 ## One design
 
@@ -27,17 +27,21 @@ viewer.destroy();
 
 `destroy()` stops everything and empties the element. Call it before showing another design: browsers allow a page only a few 3D views.
 
+What a click in the 3D view would select lights up under the pointer, a little lighter and with a thin white outline: a face, an edge or its end to measure, the part in the gap check, or what a section would be cut along. A round face is one surface all the way round, also where the file has it as two halves or, as an STL does, as flat strips. So is a round edge, whatever pieces it comes in. Once clicked it keeps that shape, in the colour of what is measured. Nothing lights up where a click would change nothing, while the view moves, or under a finger. A body or component lights up from its name in the browser as well, and one that is hidden shows its outline.
+
 A double click on a body in the 3D view picks it up to move, and the browser opens what it is in and scrolls to it. With the timeline rolled back it shows the body that one ends up as. In an assembly a part moves only as its joints allow, and stops where a joint's limits are reached, as unc 0.1.18 and later give them. A line under the toolbar says why when a part can't move, or when its joint isn't followed.
+
+The browser's right edge drags to another width, kept in `localStorage` (`caca-browser-width`) for the next design. A double click on it puts it back.
 
 In the browser, Shift with a click selects every body and component from the last one clicked to this one, and Ctrl (or Cmd) with a click adds one or takes it out. The switch of any of them, the buttons under the list or V then show or hide them all. V also hides the body a face, edge or point was last clicked on in the 3D view, and shows it again.
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (gaps, section, overhang, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does.
+The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last move of a part (or Reset), and Ctrl+Shift+Z or Ctrl+Y, which does it again. Showing and hiding isn't a move: V does that, and undoes it.
 
-### The gaps between parts
+### Tolerances
 
-G, or Gaps between parts under Inspect, shows how far apart the parts are where they face each other. Every body that is shown is checked against those around it, and what is close is coloured, with labels in millimetres where it is tightest:
+G, or Tolerances under Inspect, shows how far apart the parts are where they face each other. Every body that is shown is checked against those around it, and what is close is coloured, with labels in millimetres where it is tightest:
 
 | | |
 | --- | --- |
@@ -58,11 +62,13 @@ A component counts as one part, with all that is in it. Shift in the browser tak
 
 A big assembly fills in as it is measured, and only has as many labels as there is room for: those that overlap most and then the tightest, and more of them from closer by. Its colours are drawn a little coarser at their edges than two parts' by themselves. A section (S) shows the same colours on what it leaves. The exploded view is switched off for it, and moved parts are measured where they are. The panel has a list of what was found for screen readers.
 
-This is the gap as it is drawn in the file: it knows nothing of the tolerances on a drawing, or of what a printer adds. Flat and round faces are exact. Freeform curves, and everything round in a file of flat pieces such as an STL, are as exact as the triangles they are drawn with. It needs unc 0.2.5, and isn't offered without. It is measured in module workers from unc's folder, so a content security policy needs `worker-src 'self'`; without, the page does it itself.
+This is the gap as it is drawn in the file: it knows nothing of the tolerances on a drawing, or of what a printer adds. Flat and round faces are exact, and with unc 0.3.0 they are drawn within about 0.01 mm, so that a gap can be seen up close too. (A design of millions of triangles may have too many for that.) Freeform curves, and everything round in a file of flat pieces such as an STL, are as exact as the triangles they are drawn with. It needs unc 0.2.5, and isn't offered without. It is measured in module workers from unc's folder, so a content security policy needs `worker-src 'self'`; without, the page does it itself.
 
 ### Turning the view
 
-Dragging turns the design about its own up axis and about the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms.
+Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
+
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 
@@ -88,7 +94,7 @@ The viewer looks for 3DxWare when it opens something in 3D, so that is when the 
 
 The rest is for a SpaceMouse the browser lists itself.
 
-Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
+Chromium only shows a page the device once it is used on purpose, so the first push has to go past halfway, or be a button. Then pushing the cap sideways or lifting it moves the model, pulling it zooms in, and twisting or tilting it turns the model the same way about the screen's own axes and the middle of the view, over the top and sideways too. A view it tilted is levelled again, a little at a time, once the mouse or the view cube turns it. The Fit button (the second) shows the whole model. How fast and how smooth it is are numbers in `viewer/src/spacemouse/feel.js`. Through 3DxWare, the speeds, directions and buttons are what is set there, and so is whether the view stays level.
 
 If your page has a Content-Security-Policy, 3DxWare needs `connect-src https://127.51.68.120:* wss://127.51.68.120:*`. In a frame, the page around it has to allow `gamepad` and `loopback-network`.
 
@@ -138,7 +144,15 @@ line.textContent = list.summary;
 
 It takes any of unc's collections and passes `options` to the viewer. `previewEntry(element, entry, options)` shows one entry by itself: a design, text, a picture (SVG and Krita too), or sound and video in the browser's own player. If your page has a Content-Security-Policy, it needs `img-src blob: data:` and `media-src blob:`. A file of any other kind is shown if it turns out to be text (`isText(entry)` says so ahead). Text is shown as it is. To show some of it another way, pass `renderText(entry, text, entries)`, which gives an element to put in its place, or null. `{ element, summary }` also says what goes beside its name, in place of how many lines it has. Text longer than 512 KB isn't passed, but for a CSV or TSV, which can be up to 200 MB, so draw only part of a long one at a time. caca's own site lays out Markdown and tables and colours code this way, in `site/src/text.js`.
 
-KiCad boards and schematics, Gerber and drill files and interactive BOMs open in a viewer of their own, which `mountFiles` and `previewEntry` load when they are needed. A board opens with its schematic, and a Gerber file with the other layers of its set. `previewEntry` takes the files an entry came with as a fourth argument, to look for those in. With no design suggested, `mountFiles` starts on the circuit board if there is one; `boardOf(entries)` says which that is. An ending other programs use too (`.sch`, `.gbr`, `.html`) is looked at first, and shown as text if it isn't a board. Top and Bottom each show their own side's copper and silkscreen. The edge over an interactive BOM's table sets how tall the table is. The keys are M (measure) and F (full page).
+KiCad boards and schematics, Gerber and drill files and interactive BOMs open in a viewer of their own, which `mountFiles` and `previewEntry` load when they are needed. A board opens with its schematic, and a Gerber file with the other layers of its set. `previewEntry` takes the files an entry came with as a fourth argument, to look for those in. With no design suggested, `mountFiles` starts on the circuit board if there is one; `boardOf(entries)` says which that is. An ending other programs use too (`.sch`, `.gbr`, `.html`) is looked at first, and shown as text if it isn't a board. The keys are M (measure) and F (full page).
+
+A board is shown as KiCad's own editor shows it. Every layer shows, the inner ones and the back too, and the active one is on top. A click on a layer's name makes it the active one, and its bulb hides it. Top and Bottom turn the board over and bring that side's copper to the top. Under the lists are:
+
+- **Zones**: how solid the filled areas are. It starts at 60%, as in KiCad
+- **Inactive**: whether the other layers are drawn as they are, dimmed or hidden. Dimmed or hidden, they can't be clicked
+- **Selection filter**: what a click can pick. Only the kinds of things the board has are listed. A right click on one leaves only that one on. When a click finds nothing but what the filter keeps out, those boxes flash
+
+Where things overlap, a click picks the smallest. An interactive BOM shows one side at a time, as its own page does. The edge over its table sets how tall the table is.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 

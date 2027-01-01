@@ -36,6 +36,20 @@ export function centreOfMass(object) {
     return closed && volume > 0 ? sum.divideScalar(volume) : box.getCenter(new THREE.Vector3());
 }
 
+// Has see-through bodies drawn in one order from wherever they are seen, the
+// largest first, so that what is small shows through what it is in or on.
+// three.js goes by how far off their middles are, and where two swap places as the
+// view turns, all of the one is suddenly over the other.
+export function drawInOrder(meshes, on) {
+    const sizes = new Map(on ? meshes.map((mesh) => {
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        return [mesh, mesh.geometry.boundingSphere.radius * mesh.matrixWorld.getMaxScaleOnAxis()];
+    }) : []);
+    // (After the grid, which is at -1, and before their edges, at 0.)
+    const sorted = on ? [...meshes].sort((a, b) => sizes.get(b) - sizes.get(a)) : meshes;
+    sorted.forEach((mesh, k) => { mesh.renderOrder = on ? (k + 1) / (sorted.length + 1) - 1 : 0; });
+}
+
 // A body's corners, normals and edges, as attributes.
 function shapeOf(body) {
     const geometry = new THREE.BufferGeometry();
@@ -56,10 +70,13 @@ function sharedShape(body) {
 
 // Lets go of what an object takes on the graphics card, but for what others
 // share: three.js would go on drawing them from buffers that are gone.
+function letGoOfShape(part) {
+    if (part.userData.shares) for (const name of ['position', 'normal', 'color']) part.geometry.deleteAttribute(name);
+    part.geometry?.dispose();
+}
 export function letGo(object) {
     object.traverse((part) => {
-        if (part.userData.shares) for (const name of ['position', 'normal', 'color']) part.geometry.deleteAttribute(name);
-        part.geometry?.dispose();
+        letGoOfShape(part);
         part.material?.dispose();
     });
 }
@@ -125,6 +142,56 @@ export function bodyObject(body, label, paint) {
         }
     }
     return group;
+}
+
+// The body whose corners an object of bodyObject's is drawn from.
+export function bodyOf(object) {
+    const body = object.children[0]?.userData.source;
+    return body?.copy?.of ?? body;
+}
+
+// Rounder meshes, by the corners they were made of: a body that a step of the
+// timeline leaves as it was has the same ones at each.
+const rounder = new WeakMap();
+
+// Draws these objects, which are all of `body` or copies of it, with the mesh
+// that `round(body, most)` gives, or as they are where that is null. Gives how
+// many triangles there are more.
+export function roundObjects(body, objects, round) {
+    const key = body.triangles;
+    if (!rounder.has(key)) {
+        const made = round(body);
+        rounder.set(key, made && {
+            made, colors: new WeakMap(body.colors ? [[body.colors, made.colors]] : []),
+            position: new THREE.BufferAttribute(made.triangles, 3), normal: new THREE.BufferAttribute(made.normals, 3),
+            edges: made.edges && new THREE.BufferAttribute(made.edges, 3),
+        });
+    }
+    const found = rounder.get(key);
+    if (!found) return 0;
+    const { made, colors, position, normal, edges } = found;
+    for (const object of objects) {
+        const [mesh, line] = object.children;
+        const { source } = mesh.userData;
+        // Copies share what is on the graphics card, as in bodyObject.
+        const own = (attribute) => (source.copy ? attribute : new THREE.BufferAttribute(attribute.array, 3));
+        object.children.forEach(letGoOfShape);
+        mesh.geometry.setAttribute('position', own(position));
+        mesh.geometry.setAttribute('normal', own(normal));
+        if (source.colors) {
+            // A copy can be painted in its own colours. They are divided as the
+            // body is, whatever they are.
+            if (!colors.has(source.colors)) colors.set(source.colors, round({ ...body, colors: source.colors }, made.triangles.length / 9).colors);
+            mesh.geometry.setAttribute('color', cornerColours(colors.get(source.colors)));
+        }
+        Object.assign(mesh.userData, { faceStarts: made.faceStarts, found: made.faceSurfaces });
+        if (line && edges) {
+            line.geometry.setAttribute('position', own(edges));
+            line.userData.starts = made.edgeStarts;
+        }
+        for (const { geometry } of object.children) { geometry.boundingBox = null; geometry.boundingSphere = null; }
+    }
+    return (made.triangles.length - key.length) / 9;
 }
 
 export function sketchObject(sketch, label, paint) {
