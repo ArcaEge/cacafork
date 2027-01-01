@@ -27,6 +27,8 @@ viewer.destroy();
 
 `destroy()` stops everything and empties the element. Call it before showing another design: browsers allow a page only a few 3D views.
 
+What a click in the 3D view would select lights up in white under the pointer: a face, an edge or its end to measure, the part in the gap check, or what a section would be cut along. Nothing lights up where a click would change nothing, while the view moves, or under a finger. A body or component lights up from its name in the browser as well, and one that is hidden shows its outline.
+
 A double click on a body in the 3D view picks it up to move, and the browser opens what it is in and scrolls to it. With the timeline rolled back it shows the body that one ends up as. In an assembly a part moves only as its joints allow, and stops where a joint's limits are reached, as unc 0.1.18 and later give them. A line under the toolbar says why when a part can't move, or when its joint isn't followed.
 
 In the browser, Shift with a click selects every body and component from the last one clicked to this one, and Ctrl (or Cmd) with a click adds one or takes it out. The switch of any of them, the buttons under the list or V then show or hide them all. V also hides the body a face, edge or point was last clicked on in the 3D view, and shows it again.

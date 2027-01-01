@@ -13,7 +13,9 @@ import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
+import { litUp } from './lit.js';
 import { piecesNear } from './picking.js';
+import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { rounding } from './round.js';
@@ -693,45 +695,95 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             return true;
         });
 
-        // A click (not a drag) on the canvas selects what's under it.
+        // A click (not a drag) on the canvas selects what's under it, which
+        // lights up before.
         const raycaster = new THREE.Raycaster();
-        let down = null;
         // The second half of a double click that picked a section's plane.
         let ignoreClicks = 0;
-        renderer.domElement.addEventListener('pointerdown', (event) => { down = [event.clientX, event.clientY]; });
-        renderer.domElement.addEventListener('pointerup', (event) => {
-            const start = down;
-            down = null;
-            if (onGizmo) { onGizmo = false; return; }
-            if (!start || Math.hypot(event.clientX - start[0], event.clientY - start[1]) > 4) return;
+        // Has the line of sight go through the pointer, and gives the canvas's
+        // place on the page.
+        function sightAt(event) {
             const rect = renderer.domElement.getBoundingClientRect();
             raycaster.setFromCamera(new THREE.Vector2(
                 ((event.clientX - rect.left) / rect.width) * 2 - 1,
                 -((event.clientY - rect.top) / rect.height) * 2 + 1,
             ), camera);
-            if (event.timeStamp < ignoreClicks) return;
-            if (section.picking) { pickSection(event, rect); return; }
+            return rect;
+        }
+        // What a click there does, and what lights up as the pointer is there:
+        // { lit, act(event) }, or null where it does nothing. (Where it only
+        // lets go of what is selected, nothing lights up.)
+        function aim(event) {
+            if (event.timeStamp < ignoreClicks) return null;
+            const rect = sightAt(event);
+            if (section.picking) return cutAt(rect);
             if (gaps.on) {
-                // (The second half of a double click doesn't take it back.)
-                const hit = event.detail > 1 ? null : raycaster.intersectObjects(meshes, false).find(kept);
-                if (event.detail < 2) gaps.take(hit ? [hit.object.parent] : []);
-                return;
+                const object = raycaster.intersectObjects(meshes, false).find(kept)?.object.parent;
+                return {
+                    lit: object ? partOf(object) : null,
+                    // (The second half of a double click doesn't take it back.)
+                    act({ detail }) { if (detail < 2) gaps.take(object ? [object] : []); },
+                };
             }
             const pick = measureAt(event, rect);
             // Clicking what is already picked (as a double click does)
             // keeps it, rather than measuring it against itself.
-            if (pick && picks.length === 1 && pick.key === picks[0].key) return;
-            if (pick) {
-                viewLast = true;
-                setPicks(picks.length === 1 ? [picks[0], pick] : [pick]);
-            } else {
-                setPicks([]);
-                select(null);
-            }
+            if (pick && picks.length === 1 && pick.key === picks[0].key) return null;
+            return { lit: pick, act() {
+                if (pick) {
+                    viewLast = true;
+                    setPicks(picks.length === 1 ? [picks[0], pick] : [pick]);
+                } else {
+                    setPicks([]);
+                    select(null);
+                }
+            } };
+        }
+        // A body or component, to light up: what is shown of it, or where it is
+        // if none of it is.
+        const samePart = remembered();
+        function partOf(object) {
+            const own = componentGroups.includes(object) ? meshes.filter((mesh) => isIn(mesh, object)) : object.children.filter((one) => one.isMesh);
+            const there = own.filter((mesh) => isShown(mesh) && within(mesh));
+            const all = there.length ? there : own;
+            return samePart([there.length, ...all.flatMap((mesh) => [mesh, mesh.geometry.attributes.position, ...mesh.matrixWorld.elements])], () => ({ meshes: all, hidden: !there.length }));
+        }
+        const glow = litUp(three, paint);
+        cleanups.push(() => glow.dispose());
+        let lighting = false;
+        const pointer = pointing({
+            element: renderer.domElement, aim, signal: stop.signal,
+            light(lit, drawing) {
+                model.updateMatrixWorld(true);
+                glow.show(lit, toModel, cut.plane, gaps.on);
+                if (drawing) return;
+                lighting = true;
+                render();
+                lighting = false;
+            },
+            // (Its arrows light up by themselves.)
+            busy: () => Boolean(gizmo.object && (gizmo.dragging || gizmo.axis)),
+            taken() {
+                const had = onGizmo;
+                onGizmo = false;
+                return had;
+            },
+        });
+        // How the design was last seen, to tell when that changes.
+        let sight = [];
+        beforeRender.push(() => {
+            glow.place(renderer, model);
+            if (lighting) return;
+            camera.updateMatrixWorld();
+            const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, ...model.matrixWorld.elements];
+            const turned = now.some((value, k) => value !== sight[k]);
+            sight = now;
+            pointer.drawing(turned);
         });
         // A double click picks up the body under the pointer to move it.
         renderer.domElement.addEventListener('dblclick', (event) => {
             if (section.picking || gaps.on || event.timeStamp < ignoreClicks) return;
+            sightAt(event);
             const hit = raycaster.intersectObjects(meshes, false).find(kept);
             if (!hit) return;
             setPicks([]);
@@ -818,30 +870,36 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             });
             if (!hit) return pickFace();
 
-            const { starts, label } = hit.object.userData;
+            const { starts } = hit.object.userData;
             const position = hit.object.geometry.attributes.position;
             const segment = hit.index / 2;
             let curve = 0;
             while (curve + 1 < starts.length && starts[curve + 1] <= segment) curve++;
             const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
             const matrix = toModel(hit.object);
+            const { pick, ends } = sameCurve([hit.object, curve, position, ...matrix.elements], () => curveOf(hit.object, curve, starts[curve], end, matrix));
+            return ends.find(({ point }) => {
+                const [x, y] = toScreen(point, rect);
+                return Math.hypot(x - event.clientX, y - event.clientY) < 9;
+            }) || pick;
+        }
+        // An edge or curve to measure, and its two ends.
+        const sameCurve = remembered();
+        function curveOf(object, curve, start, end, matrix) {
+            const { position } = object.geometry.attributes;
+            const { label } = object.userData;
             const segments = [];
-            for (let k = starts[curve]; k < end; k++) {
+            for (let k = start; k < end; k++) {
                 segments.push([
                     new THREE.Vector3().fromBufferAttribute(position, k * 2).applyMatrix4(matrix),
                     new THREE.Vector3().fromBufferAttribute(position, k * 2 + 1).applyMatrix4(matrix),
                 ]);
             }
-            const key = `${hit.object.uuid} curve ${curve}`;
-            let pick = { ...describeCurve(segments), segments, label, key, object: hit.object };
-            for (const point of [segments[0][0], segments[segments.length - 1][1]]) {
-                const [x, y] = toScreen(point, rect);
-                if (Math.hypot(x - event.clientX, y - event.clientY) < 9) {
-                    pick = { type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object: hit.object };
-                    break;
-                }
-            }
-            return pick;
+            const key = `${object.uuid} curve ${curve}`;
+            return {
+                pick: { ...describeCurve(segments), segments, label, key, object },
+                ends: [segments[0][0], segments[segments.length - 1][1]].map((point) => ({ type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object })),
+            };
         }
 
         // Whether what is hit is the inside of a body, seen through a section:
@@ -856,9 +914,15 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (!starts || !starts.length) return null;
             let face = 0;
             while (face + 1 < starts.length && starts[face + 1] <= hit.faceIndex) face++;
-            const position = hit.object.geometry.attributes.position;
-            const end = face + 1 < starts.length ? starts[face + 1] : position.count / 3;
             const matrix = toModel(hit.object);
+            return sameFace([hit.object, face, hit.object.geometry.attributes.position, ...matrix.elements], () => faceOf(hit.object, face, matrix));
+        }
+        // A face to measure, or null where nothing can be said of it.
+        const sameFace = remembered();
+        function faceOf(object, face, matrix) {
+            const { position } = object.geometry.attributes;
+            const { faceStarts: starts, surfaces, label } = object.userData;
+            const end = face + 1 < starts.length ? starts[face + 1] : position.count / 3;
             const corner = (v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(matrix);
             const triangles = [];
             for (let t = starts[face]; t < end; t++) triangles.push(new THREE.Triangle(corner(t * 3), corner(t * 3 + 1), corner(t * 3 + 2)));
@@ -870,7 +934,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const segments = triangles.flatMap((t) => [[t.a, t.b], [t.b, t.c], [t.c, t.a]]);
             // The face's exact surface, where the reader found it, placed
             // as the body is now.
-            const exact = hit.object.userData.surfaces?.[face] || null;
+            const exact = surfaces?.[face] || null;
             let surface = null;
             if (exact && exact.kind !== 'spline') {
                 const turn = new THREE.Matrix3().setFromMatrix4(matrix);
@@ -879,7 +943,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 for (const key of ['axis', 'normal']) if (exact[key]) surface[key] = new THREE.Vector3(...exact[key]).applyMatrix3(turn).normalize();
             }
             const type = surface ? surface.kind[0].toUpperCase() + surface.kind.slice(1) : normal ? 'Plane' : 'Face';
-            return { type, area, normal, centre, triangles, segments, surface, label: hit.object.userData.label, key: `${hit.object.uuid} face ${face}`, object: hit.object };
+            return { type, area, normal, centre, triangles, segments, surface, label, key: `${object.uuid} face ${face}`, object };
         }
 
         function mark(pick) {
@@ -1405,6 +1469,19 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         if (design.loadSketches) lateSketches = sketchesLater(componentGroups[0] || model, root.children);
         host.querySelector('[data-cad-tree]').replaceChildren(tree);
         tree.addEventListener('pointerdown', () => { viewLast = false; }, { signal: stop.signal });
+        // A body or component lights up in the view from its row too, where a
+        // click would select it: on the name, or anywhere on the row of one that
+        // can't be seen.
+        const ofRow = (target) => {
+            const row = target.closest('.cad-row');
+            if (!showing.has(row) || target.closest('button') || (showing.get(row).there && !target.closest('.cad-name'))) return null;
+            return [...rows].find(([, one]) => one === row)[0];
+        };
+        tree.addEventListener('pointerover', (event) => {
+            const object = event.pointerType === 'touch' ? null : ofRow(event.target);
+            pointer.over(object && (() => (object === selected ? null : partOf(object))));
+        }, { signal: stop.signal });
+        tree.addEventListener('pointerleave', () => pointer.over(null), { signal: stop.signal });
         chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
@@ -2333,7 +2410,9 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             }
             return inside;
         }
-        function pickSection(event, rect) {
+        // What a click there cuts along, as aim() gives it.
+        const sameSheet = remembered();
+        function cutAt(rect) {
             const ray = raycaster.ray;
             const found = [];
             const first = raycaster.intersectObjects(meshes, false).find(kept);
@@ -2359,22 +2438,40 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             // A sketch or plane lying on a face counts as in front of it.
             const named = found.find(({ distance }) => !hit || distance <= hit.distance + section.size * 1e-3);
             let base = null;
+            let lit = null;
             let said = 'Nothing flat there. Click a flat face, or a sketch or plane that is shown.';
-            if (named) base = planeOf(named.base);
-            else if (hit) {
+            if (named) {
+                base = planeOf(named.base);
+                const { kind, object } = named.base;
+                const rim = kind === 'plane' ? object.parent.children.find((one) => one.isLineSegments) : object;
+                lit = base && sameSheet([object, object.geometry.attributes.position, ...object.matrixWorld.elements], () => ({ object, rim }));
+            } else if (hit) {
                 const face = pickFace();
                 if (face ? isFlat(face) : hit.face) {
                     const normal = face ? face.normal.clone() : hit.face.normal.clone().transformDirection(toModel(hit.object));
                     base = towardsViewer({ name: 'the picked face', point: model.worldToLocal(hit.point.clone()), normal });
+                    lit = face || cornersOf(hit);
                 } else said = 'That face is curved. Click a flat one.';
             }
-            if (base) {
-                setPicking(false);
-                ignoreClicks = event.timeStamp + 400;
-                setBase(base);
-            } else section.said = said;
-            drawSectionPanel();
-            render();
+            return { lit, act({ timeStamp }) {
+                if (base) {
+                    setPicking(false);
+                    ignoreClicks = timeStamp + 400;
+                    setBase(base);
+                } else section.said = said;
+                drawSectionPanel();
+                render();
+            } };
+        }
+        // The one triangle that was hit, of a body whose faces aren't known.
+        const sameCorners = remembered();
+        function cornersOf({ object, faceIndex }) {
+            const { position } = object.geometry.attributes;
+            const matrix = toModel(object);
+            return sameCorners([object, faceIndex, position, ...matrix.elements], () => {
+                const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(position, faceIndex * 3 + k).applyMatrix4(matrix));
+                return { type: 'Face', segments: [], triangles: [new THREE.Triangle(a, b, c)] };
+            });
         }
 
         function drawSectionPanel() {
