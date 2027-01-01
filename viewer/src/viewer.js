@@ -6,13 +6,14 @@ import { browserEdge } from './browser-edge.js';
 import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
-import { button, decorate, el, reicon, relabel, showText } from './dom.js';
+import { button, decorate, el, reicon, relabel, roomFor, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { easer } from './ease.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
+import { cubeShape, drawSide, lettering, regionAt, ROUND, SIDES } from './cube.js';
 import { doing, isAsking, keyOf, movesBy, nameOf } from './keys.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
@@ -25,17 +26,17 @@ import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { rounding } from './round.js';
+import { boxCorners, framing } from './framing.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
 import { shortcuts } from './shortcuts.js';
 import { spaceMouse } from './spacemouse/index.js';
-import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
 import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
-import { turner, TURNING } from './turn.js';
+import { turner, TURNING, stepOf } from './turn.js';
 import { steps, shownStep } from './steps.js';
 import { standing, upLabel, waysUp } from './up.js';
 
@@ -105,7 +106,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     const escapes = [];
 
     // The full-page switch works before the design has loaded.
-    const fullButton = decorate(host.querySelector('[data-cad-full]'), icons.tools.full, 'F');
+    const fullButton = decorate(host.querySelector('[data-cad-full]'), icons.tools.full, 'Shift+F');
     for (const [selector, icon, key] of [
         ['[data-cad-mode="translate"]', icons.tools.move],
         ['[data-cad-mode="rotate"]', icons.tools.rotate],
@@ -114,8 +115,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         ['[data-cad-fit]', icons.tools.fit],
         ['[data-cad-projection]', icons.tools.projection],
         ['[data-cad-up]', icons.tools.up],
-        ['[aria-haspopup]:has(+ [data-cad-display-menu])', icons.tools.display],
-        ['[aria-haspopup]:has(+ [data-cad-export-menu])', icons.files.download],
+        ['[aria-haspopup]:has(+ [data-cad-display-menu])', icons.tools.edges],
+        ['[aria-haspopup]:has(+ [data-cad-export-menu])', icons.tools.export],
         ['[aria-haspopup]:has(+ [data-cad-inspect-menu])', icons.tools.inspect],
     ]) decorate(host.querySelector(selector), icon, key);
     fullButton.hidden = !fullPage;
@@ -143,7 +144,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     const viewerGroup = {
         title: 'Viewer',
         keys: {
-            ...(fullPage && { F: ['Full page', () => setFull(!frame.classList.contains('is-fullpage'))] }),
+            ...(fullPage && { 'Shift+F': ['Full page', () => setFull(!frame.classList.contains('is-fullpage'))] }),
             Esc: [fullPage ? 'Close or let go, then leave full page' : 'Close or let go'],
             '?': ['Show or hide this list'],
         },
@@ -159,8 +160,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const ctrl = event.metaKey || event.ctrlKey;
             const isArrow = event.key.startsWith('Arrow');
             if (event.repeat && !ctrl && !isArrow) return;
-            // (Shift makes no difference to a letter alone.)
-            const does = doing([...designKeys, viewerGroup], ctrl || isArrow ? keyOf(event) : event.key.toUpperCase());
+            const groups = [...designKeys, viewerGroup];
+            // (Shift makes no difference to a letter that has nothing of its own with it.)
+            const does = doing(groups, keyOf(event)) ?? (ctrl || isArrow ? null : doing(groups, event.key.toUpperCase()));
             // (One with nothing to do just then leaves the press to the page.)
             if (!does || does() === false) return;
         }
@@ -352,7 +354,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             },
             begin() { turning.stop(); easing.stop(); },
             redraw: () => render(),
-            fit: () => fit(),
+            fit: () => fitShown(),
         };
         const turning = turner(view);
         turning.listen(renderer.domElement, controls, stop.signal);
@@ -1558,18 +1560,24 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // Around what is shown. Nothing else counts, so a stray construction
         // line far away in a hidden sketch doesn't shrink the model to a dot.
+        function everyShown() {
+            const out = [];
+            model.traverse((object) => {
+                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) out.push(object);
+            });
+            return out;
+        }
         function boxOfShown() {
             const box = new THREE.Box3();
-            model.traverse((object) => {
-                if ((object.isMesh || object.isLineSegments) && object.parent !== marks && object.parent !== gapMarks && isShown(object) && within(object)) box.expandByObject(object);
-            });
+            for (const object of everyShown()) box.expandByObject(object);
             return box;
         }
 
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
         // `smooth` has it ease there, which is for one seen from the same side.
-        function fit(direction, upward = UP, smooth = false) {
+        // `closer`, called once all of it is framed, can frame something else.
+        function fit(direction, upward = UP, smooth = false, closer = () => {}) {
             turning.stop();
             const seen = () => [Math.log(viewHeight()), ...controls.target.toArray()];
             const start = smooth && !stillness.matches ? seen() : null;
@@ -1608,16 +1616,18 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             relabel(upButton, upLabel(up));
             // Framed while pulled apart: the exploded view keeps it framed.
             if (explode.on) explode.view = viewKey();
+            closer();
             muted = false;
             if (!start) { render(); return; }
             const to = seen();
             const target = controls.target.clone();
             const away = camera.position.clone().sub(target);
+            const { zoom } = camera;
             easing.go(start, to, ([height, ...middle], last) => {
                 const wider = last ? 1 : Math.exp(height - to[0]);
                 if (last) controls.target.copy(target); else controls.target.fromArray(middle);
                 camera.position.copy(away).multiplyScalar(camera.isOrthographicCamera ? 1 : wider).add(controls.target);
-                if (camera.isOrthographicCamera) camera.zoom = 1 / wider;
+                if (camera.isOrthographicCamera) camera.zoom = zoom / wider;
                 camera.updateProjectionMatrix();
                 camera.updateMatrixWorld();
                 render();
@@ -1625,6 +1635,39 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         }
         // All of what is shown, from where it is looked at now.
         const refit = (smooth = false) => fit(camera.position.clone().sub(controls.target), camera.up.clone(), smooth);
+
+        // What is selected, or else all that is shown, as big as it goes beside the list,
+        // from where it is looked at now. A face that was clicked stands for its body.
+        const browser = host.querySelector('[data-cad-tree]').parentElement;
+        function fitShown() {
+            const all = everyShown();
+            const picked = viewLast && picks.length ? picks.map(({ object }) => object.parent) : whatIsSelected();
+            const own = all.filter((object) => object.isMesh && picked.some((one) => isIn(object, one)));
+            fit(camera.position.clone().sub(controls.target), camera.up.clone(), true, () => {
+                const [wide, high] = [stage.clientWidth || 1, stage.clientHeight || 1];
+                const room = roomFor(browser, wide);
+                camera.updateMatrixWorld();
+                const to = framing(camera, boxCorners(own.length ? own : all), { aspect: (wide - room) / high, slope: Math.tan(halfFov) });
+                if (!to) return;
+                const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+                const high3d = camera.isOrthographicCamera ? to.half : to.distance * Math.tan(halfFov);
+                // (To the middle of what the list leaves.)
+                to.target.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), (-room / high) * high3d);
+                // An orthographic camera stays as far off as it was, clear of all the rest.
+                if (camera.isOrthographicCamera) {
+                    back.multiplyScalar(camera.position.distanceTo(controls.target));
+                    camera.zoom = camera.top / to.half;
+                } else {
+                    back.multiplyScalar(to.distance);
+                    camera.near = Math.min(camera.near, to.distance / 50);
+                }
+                controls.target.copy(to.target);
+                camera.position.copy(to.target).add(back);
+                camera.updateProjectionMatrix();
+                controls.update();
+                if (explode.on && !own.length) explode.view = viewKey();
+            });
+        }
 
         // ---- the ground grid ----
         // A square on the design's ground plane (XY for a Z-up design) a
@@ -1755,10 +1798,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
         // ---- the view cube ----
         // Top right: a light cube with the design's
-        // X/Y/Z triad along its edges and arrows around it that turn the view
-        // 90 degrees. Click a face, edge or corner to look from there, drag
+        // X/Y/Z triad along its edges and buttons around it that turn and roll the
+        // view a little. Click a face, edge or corner to look from there, drag
         // it to orbit, and the house goes back to the home view.
-        // Its faces are the view's own (TOP is up on screen whichever axis
+        // Its faces are the view's own (Top is up on screen whichever axis
         // the design calls up), the same ones the Named Views use.
         const cubeBox = el('div', 'cad-cube');
         const cubeRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -1766,29 +1809,57 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         cubeRenderer.setClearColor(0x000000, 0);
         cubeRenderer.setPixelRatio(Math.min(devicePixelRatio, 2));
         const homeButton = button('cad-cube-home', icons.tree.home, 'Home view');
-        const ARROW = icons.tree.turn;
-        const turnButtons = [['up', 'Turn the view up 90°'], ['down', 'Turn the view down 90°'],
-            ['left', 'Turn the view left 90°'], ['right', 'Turn the view right 90°']]
+        // (The names are turn.js's.)
+        const turnButtons = [['Up', 'Turn the view up'], ['Down', 'Turn the view down'],
+            ['Left', 'Turn the view left'], ['Right', 'Turn the view right'],
+            ['Anticlockwise', 'Roll the view anticlockwise'], ['Clockwise', 'Roll the view clockwise']]
             .map(([way, title]) => {
-                const b = button(`cad-cube-turn is-${way}`, ARROW, title);
-                b.dataset.way = way;
+                const b = button(`cad-cube-turn is-${way.toLowerCase()}`, way.endsWith('wise') ? icons.tree.roll : icons.tree.turn, `${title} by 15°, or by 90° with Shift`);
+                b.addEventListener('click', (event) => turning.step(way, stepOf(event)));
                 return b;
             });
         cubeBox.append(cubeRenderer.domElement, homeButton, ...turnButtons);
         stage.append(cubeBox);
         const cubeScene = new THREE.Scene();
         const cubeCamera = new THREE.OrthographicCamera(-2.15, 2.15, 2.15, -2.15, 0.1, 10);
-        const LABELS = ['RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'FRONT', 'BACK'];
-        const cubeMaterials = LABELS.map(() => new THREE.MeshBasicMaterial());
-        const cube = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), cubeMaterials);
-        const cubeEdges = new THREE.LineSegments(new THREE.EdgesGeometry(cube.geometry), new THREE.LineBasicMaterial());
-        const hover = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), paint(new THREE.MeshBasicMaterial({
-            transparent: true, opacity: 0.5, depthTest: false,
+        const shape = cubeShape();
+        const cubeGeometry = new THREE.BufferGeometry();
+        cubeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(shape.positions, 3));
+        cubeGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(shape.normals, 3));
+        cubeGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(shape.uvs, 2));
+        cubeGeometry.setIndex(shape.sides.flat());
+        let started = 0;
+        shape.sides.forEach((side, k) => {
+            cubeGeometry.addGroup(started, side.length, k);
+            started += side.length;
+        });
+        const cubeMaterials = SIDES.map(() => new THREE.MeshLambertMaterial());
+        const cube = new THREE.Mesh(cubeGeometry, cubeMaterials);
+        // A line around it: the inside of a slightly bigger one, behind it.
+        const cubeLine = new THREE.Mesh(cubeGeometry, new THREE.MeshBasicMaterial({ side: THREE.BackSide }));
+        cubeLine.scale.setScalar(1.035);
+        // The part under the pointer, which is that much of the cube's own surface.
+        const hoverGeometry = new THREE.BufferGeometry();
+        hoverGeometry.setAttribute('position', cubeGeometry.getAttribute('position'));
+        const parts = new Map();
+        const partCorners = [];
+        for (const [region, corners] of shape.regions) {
+            parts.set(region, [partCorners.length, corners.length]);
+            partCorners.push(...corners);
+        }
+        hoverGeometry.setIndex(partCorners);
+        const hover = new THREE.Mesh(hoverGeometry, paint(new THREE.MeshBasicMaterial({
+            transparent: true, opacity: 0.5, depthWrite: false,
+            polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
         }), 'hover'));
         hover.visible = false;
+        // Light from where it is looked at, and a little from above, which shows how round it is.
+        const cubeLight = new THREE.DirectionalLight(0xffffff, 0.42 * Math.PI);
+        const cubeGlow = new THREE.AmbientLight(0xffffff, 0.62 * Math.PI);
         // The design's axes, from the cube's corner where all three start,
         // so they run along its edges, hidden behind it, and out past them.
         const triad = new THREE.Group();
+        const letters = [];
         for (const [axis, color, letter] of [[new THREE.Vector3(1, 0, 0), 'x', 'X'],
             [new THREE.Vector3(0, 1, 0), 'y', 'Y'], [new THREE.Vector3(0, 0, 1), 'z', 'Z']]) {
             const material = paint(new THREE.MeshBasicMaterial(), color);
@@ -1801,50 +1872,48 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = 64;
-            const g = canvas.getContext('2d');
-            g.fillStyle = '#ffffff';
-            g.font = '700 44px system-ui, sans-serif';
-            g.textAlign = 'center';
-            g.textBaseline = 'middle';
-            g.fillText(letter, 32, 34);
             const map = new THREE.CanvasTexture(canvas);
             map.colorSpace = THREE.SRGBColorSpace;
             const label = new THREE.Sprite(paint(new THREE.SpriteMaterial({ map, depthTest: false }), color));
             label.scale.setScalar(0.5);
             label.position.copy(axis).multiplyScalar(3.3);
             triad.add(arm, label);
+            letters.push({ letter, canvas, map });
         }
-        cubeScene.add(cube, cubeEdges, triad, hover);
+        cubeScene.add(cube, cubeLine, triad, hover, cubeLight, cubeGlow);
         afterRender.push(() => {
             cubeCamera.position.copy(camera.position).sub(controls.target).normalize().multiplyScalar(4);
             cubeCamera.up.copy(camera.up);
             cubeCamera.lookAt(0, 0, 0);
+            cubeLight.position.copy(cubeCamera.position).addScaledVector(cubeCamera.up, 2);
             triad.quaternion.copy(model.quaternion);
-            triad.position.set(-1, -1, -1).applyQuaternion(model.quaternion);
+            // On the round edges, which are that much further in than sharp ones.
+            triad.position.setScalar(ROUND * (1 - Math.SQRT1_2) - 1).applyQuaternion(model.quaternion);
             cubeRenderer.render(cubeScene, cubeCamera);
         });
 
         function paintCube() {
-            LABELS.forEach((label, k) => {
+            SIDES.forEach((side, k) => {
                 const canvas = document.createElement('canvas');
-                canvas.width = canvas.height = 128;
-                const g = canvas.getContext('2d');
-                g.fillStyle = colours.cube;
-                g.fillRect(0, 0, 128, 128);
-                g.strokeStyle = colours.cubeRim;
-                g.lineWidth = 6;
-                g.strokeRect(5, 5, 118, 118);
-                g.fillStyle = colours.cubeText;
-                g.font = '600 24px system-ui, sans-serif';
-                g.textAlign = 'center';
-                g.textBaseline = 'middle';
-                g.fillText(label, 64, 66);
+                canvas.width = canvas.height = 256;
+                drawSide(canvas, side, colours);
                 cubeMaterials[k].map?.dispose();
                 cubeMaterials[k].map = new THREE.CanvasTexture(canvas);
                 cubeMaterials[k].map.colorSpace = THREE.SRGBColorSpace;
+                cubeMaterials[k].map.anisotropy = cubeRenderer.capabilities.getMaxAnisotropy();
                 cubeMaterials[k].needsUpdate = true;
             });
-            cubeEdges.material.color.set(colours.cubeEdge);
+            for (const { letter, canvas, map } of letters) {
+                const g = canvas.getContext('2d');
+                g.clearRect(0, 0, 64, 64);
+                g.fillStyle = '#ffffff';
+                g.font = lettering(46);
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.fillText(letter, 32, 34);
+                map.needsUpdate = true;
+            }
+            cubeLine.material.color.set(colours.cubeEdge);
             // Thin lines, the major ones only a little stronger.
             grid.material.uniforms.minorColor.value.set(colours.grid);
             grid.material.uniforms.majorColor.value.set(colours.gridMajor);
@@ -1875,17 +1944,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             ), cubeCamera);
             const hit = cubeRay.intersectObject(cube, false)[0];
             if (!hit) return null;
-            const sign = (v) => (Math.abs(v) > 0.6 ? Math.sign(v) : 0);
-            return new THREE.Vector3(sign(hit.point.x), sign(hit.point.y), sign(hit.point.z));
+            return new THREE.Vector3(...regionAt(hit.point.toArray()));
         }
         function showHover(region) {
             hover.visible = Boolean(region);
-            if (region) {
-                for (const axis of ['x', 'y', 'z']) {
-                    hover.position[axis] = region[axis] * 0.81;
-                    hover.scale[axis] = region[axis] ? 0.42 : 1.2;
-                }
-            }
+            if (region) hoverGeometry.setDrawRange(...parts.get(region.toArray().map((v) => v + 0).join()));
             render();
         }
 
@@ -1917,29 +1980,13 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         canvasOfCube.addEventListener('pointercancel', () => { cubeDown = null; });
         canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
         homeButton.addEventListener('click', () => fit());
-        // The arrows turn the view 90 degrees: left and right about the
-        // vertical, up and down about the screen's horizontal. One that is
-        // upside down stays so.
-        for (const b of turnButtons) {
-            b.addEventListener('click', () => {
-                const from = camera.position.clone().sub(controls.target).normalize();
-                const right = new THREE.Vector3().crossVectors(camera.up, from).normalize();
-                const [axis, angle] = {
-                    left: [new THREE.Vector3(0, 1, 0), -Math.PI / 2], right: [new THREE.Vector3(0, 1, 0), Math.PI / 2],
-                    up: [right, -Math.PI / 2], down: [right, Math.PI / 2],
-                }[b.dataset.way];
-                lookFrom(from.applyAxisAngle(axis, angle), isOver(view));
-            });
-        }
-
         // Turns the camera to look from the given direction (the view's,
-        // with up as up), keeping its distance, in a short animation. `over`
-        // leaves the design upside down.
-        function lookFrom(direction, over = false) {
+        // with up as up), keeping its distance, in a short animation.
+        function lookFrom(direction) {
             const to = direction.clone().normalize();
             // Straight down or up, tipped a hair so the front is at the bottom.
             if (Math.abs(to.y) > 0.9999) to.set(0, Math.sign(to.y), 1e-4).normalize();
-            turning.lookFrom(to, over);
+            turning.lookFrom(to);
         }
 
         // The orthographic frustum for the given half height at zoom 1.
@@ -1983,7 +2030,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         projectionButton.addEventListener('click', () => setProjection(!camera.isOrthographicCamera));
         setProjection(true);
 
-        tools.querySelector('[data-cad-fit]').addEventListener('click', () => fit());
+        tools.querySelector('[data-cad-fit]').addEventListener('click', fitShown);
         upButton.addEventListener('click', () => { up = ways[(ways.indexOf(up) + 1) % ways.length]; fit(); });
         tools.querySelectorAll('[data-cad-scene]').forEach((b) => { b.hidden = false; });
         tools.querySelector('[data-cad-export-menu]').parentElement.hidden = !canExport;
@@ -2160,12 +2207,19 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             item.dataset.value = value;
             return item;
         });
+        // The button has the icon of the one that is picked.
+        function showStyle() {
+            styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === style)));
+            const opener = displayMenu.previousElementSibling;
+            reicon(opener, icons.tools[style]);
+            opener.title = `How the model is drawn: ${STYLES.find(([value]) => value === style)[1]}`;
+        }
         function setStyle(value) {
             style = value;
-            styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === value)));
+            showStyle();
             restyle();
         }
-        styleItems.forEach((item) => item.setAttribute('aria-checked', String(item.dataset.value === style)));
+        showStyle();
         displayMenu.append(el('span', 'cad-menu-line'));
         menuItem(displayMenu, 'Capture image', 'menuitem', capture, 'Save the view as a PNG', icons.tools.capture);
 
@@ -2988,7 +3042,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         const undo = () => { if (!gizmo.dragging) past.undo(); };
         const redo = () => { if (!gizmo.dragging) past.redo(); };
         designKeys = [
-            { title: 'View', keys: turning.keys },
+            { title: 'View', keys: { F: ['Fit what is selected, or all of it', fitShown], ...turning.keys } },
             {
                 title: 'Inspect',
                 keys: {

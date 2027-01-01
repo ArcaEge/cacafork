@@ -83,7 +83,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
 
     // ---- full page, and keys ----
 
-    const full = toggle('Full page', 'Fill the window (F)', (on) => setFull(on));
+    const full = toggle('Full page', 'Fill the window (Shift+F)', (on) => setFull(on));
     function setFull(on) {
         frame.classList.toggle('is-fullpage', on);
         document.documentElement.classList.toggle('cad-locked', on);
@@ -91,7 +91,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         reicon(full.node, on ? icons.tools.exit : icons.tools.full);
         full.set(on);
     }
-    decorate(full.node, icons.tools.full, 'F');
+    decorate(full.node, icons.tools.full, 'Shift+F');
     if (fullPage) tools.append(full.node);
     const isFull = () => frame.classList.contains('is-fullpage');
     // What was last clicked doesn't keep the keys: a slider or a list of choices lets go of them once it was used. (Not
@@ -109,7 +109,7 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
                 keys: {
                     ...(measure && { M: ['Measure', measure], 'Ctrl+Shift+M': ['Measure', measure] }),
                     ...(openSolid && current !== 'schematic' && { 'Alt+3': ['The board in 3D, and back', openSolid] }),
-                    ...(fullPage && { F: ['Full page', () => setFull(!isFull())] }),
+                    ...(fullPage && { 'Shift+F': ['Full page', () => setFull(!isFull())] }),
                     Esc: [fullPage ? 'Let go, then leave full page' : 'Let go of what is selected or measured'],
                     '?': ['Show or hide this list'],
                 },

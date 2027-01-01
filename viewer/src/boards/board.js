@@ -396,7 +396,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
     if (measures) tools.push(decorate(rule.node, icons.tools.measure, 'M'));
     const fit = el('button', 'cad-tool', 'Fit');
     fit.type = 'button';
-    fit.title = 'Fit the board to the view (Home)';
+    fit.title = 'Fit the board to the view (F)';
     fit.addEventListener('click', () => ground.fit(true));
     tools.push(decorate(fit, icons.tools.fit));
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { centreOf } from '../centre.js';
-import { decorate, el, showText } from '../dom.js';
+import { decorate, el, roomFor, showText } from '../dom.js';
 import { spaceMouse } from '../spacemouse/index.js';
 import { turner, TURNING } from '../turn.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
@@ -10,7 +10,8 @@ import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
 import { shownStep, steps } from '../steps.js';
 import { describe, plural, toggle } from './parts.js';
-import { roomFor } from './space.js';
+import { easer } from '../ease.js';
+import { boxCorners, framing } from '../framing.js';
 
 // The board as it would be made, in 3D, from FART (see boards/NOTICES.md): its two
 // faces painted from its layers, with each part's 3D model on it, or a box.
@@ -101,20 +102,24 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         bounds: () => whole,
         under: hit,
         centre: (at) => centreOf({ camera, hit, box: () => flat }, at),
-        begin() { moved = true; turning.stop(); },
+        begin() { moved = true; turning.stop(); easing.stop(); },
         redraw: render,
-        fit() { moved = false; see('angle'); },
+        fit: () => fitShown(),
     };
     // It comes to rest about as panning does, by its damping.
     const turning = turner(view, { glide: 80 });
     turning.listen(renderer.domElement, controls, signal);
     spaceMouse(view, signal);
+    const easing = easer();
+    const stillness = matchMedia('(prefers-reduced-motion: reduce)');
 
     let from = 'angle';
     // Far enough back for the whole board, clear of the list at the side.
     function see(where) {
         from = where;
+        moved = false;
         turning.stop();
+        easing.stop();
         camera.up.copy(view.up);
         const { width, height } = built.bounds.maxX ? { width: built.bounds.maxX * 2, height: built.bounds.maxY * 2 } : { width: size, height: size };
         const half = Math.tan((camera.fov * Math.PI) / 360);
@@ -126,7 +131,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         render();
     }
     let moved = false;
-    controls.addEventListener('start', () => { moved = true; });
+    controls.addEventListener('start', () => { moved = true; easing.stop(); });
     let sized = '';
     const observer = new ResizeObserver(() => {
         const { clientWidth, clientHeight } = host;
@@ -145,6 +150,27 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     });
     observer.observe(host);
     observer.observe(side);
+
+    // What is selected, or else the whole board, as big as it goes, from where it is looked at now.
+    function fitShown() {
+        scene.updateMatrixWorld(true);
+        const all = [];
+        built.group.traverse((object) => { if (object.isMesh && isShown(object)) all.push(object); });
+        const own = selected === null ? [] : all.filter((object) => object.userData.part === selected);
+        const to = framing(camera, boxCorners(own.length ? own : all), { aspect: camera.aspect, slope: Math.tan((camera.fov * Math.PI) / 360) });
+        if (!to) return;
+        view.begin();
+        const back = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion);
+        const distance = Math.min(Math.max(to.distance, camera.near * 2), camera.far / 2);
+        const go = ([far, ...middle]) => {
+            controls.target.fromArray(middle);
+            camera.position.copy(controls.target).addScaledVector(back, Math.exp(far));
+            render();
+        };
+        const end = [Math.log(distance), ...to.target.toArray()];
+        if (stillness.matches) go(end);
+        else easing.go([Math.log(camera.position.distanceTo(controls.target)), ...controls.target.toArray()], end, go);
+    }
 
     // The part that is selected, and those that V has hidden.
     let selected = null;
@@ -254,7 +280,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     const tools = [
         plain('Top', 'From above', () => see('top')),
         plain('Bottom', 'From below', () => see('bottom')),
-        decorate(plain('Fit', 'The whole board, at an angle (Home)', view.fit), icons.tools.fit),
+        decorate(plain('Fit', 'Fit the board, or the selected part, to the view (F)', fitShown), icons.tools.fit),
     ];
     if (built.pickable.length || reading) {
         const parts = toggle('Parts', 'Show or hide the parts. V is for the selected one alone', (on) => { parts.set(on); built.parts.visible = on; close(); render(); });
@@ -264,6 +290,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
 
     signal.addEventListener('abort', () => {
         cancelAnimationFrame(frame);
+        easing.stop();
         observer.disconnect();
         controls.dispose();
         built.dispose();
@@ -275,7 +302,7 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
         tools,
         repaint: render,
         keys: [
-            { title: 'View', keys: { Home: ['Fit the view', view.fit], ...turning.keys } },
+            { title: 'View', keys: { F: ['Fit what is selected, or all of it', fitShown], Home: ['The whole board, at an angle', () => see('angle')], ...turning.keys } },
             { title: 'Parts', keys: { V: ['Hide or show the selected', toggleSelected], 'Ctrl+Z': ['Undo', past.undo], 'Ctrl+Shift+Z': ['Redo', past.redo], 'Ctrl+Y': ['Redo', past.redo] } },
         ],
         mouse: { Click: ['Select a part'], ...TURNING },

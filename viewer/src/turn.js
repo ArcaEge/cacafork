@@ -34,7 +34,10 @@ const FASTER = 3;
 // Right shows more of its right side. (So the design goes the other way, in orbit()'s x and y.)
 const WAYS = { Up: [0, 1], Down: [0, -1], Left: [1, 0], Right: [-1, 0] };
 
-const [X, Z] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
+// How far one press of a button at the view cube turns it, in degrees, as in Onshape.
+export const stepOf = ({ shiftKey, ctrlKey, metaKey }) => (shiftKey ? 90 : ctrlKey || metaKey ? 5 : 15);
+
+const [X, Y, Z] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((axis) => new THREE.Vector3(...axis));
 
 // What the mouse does to it, for the list of shortcuts (shortcuts.js).
 export const TURNING = {
@@ -87,6 +90,8 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     // What is running: a tilt being taken out, a glide, or a turn to a side. A
     // number that is no longer this one has been stopped.
     let [levelling, gliding, going] = [0, 0, 0];
+    // Where that turn to a side ends, for the next one to go on from.
+    let heading = null;
     let ids = 0;
     let rest = null;
     // What it turns about, where that isn't the target.
@@ -112,7 +117,7 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     const stop = () => {
         levelling = gliding = going = steering = 0;
         held.clear();
-        rest = centre = null;
+        rest = centre = heading = null;
     };
 
     const keep = (change) => (view.turned ? view.turned(change) : change());
@@ -329,11 +334,31 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     }
 
     // Turns the view to look from `direction` in a short animation.
-    function lookFrom(direction, over = false) {
+    const lookFrom = (direction, over = false) => goTo(facing(view, direction, over));
+
+    // The same by so many degrees: round the design to a side of it ('Left', 'Right', 'Up'
+    // or 'Down'), or rolled on screen ('Clockwise' or 'Anticlockwise').
+    function step(way, degrees) {
+        const by = THREE.MathUtils.degToRad(degrees);
+        const to = (heading || view.camera.quaternion).clone();
+        const then = { camera: { quaternion: to }, up: view.up };
+        const turned = (axis, angle) => new THREE.Quaternion().setFromAxisAngle(axis, angle);
+        if (WAYS[way]) {
+            const [x, y] = WAYS[way];
+            // Level, it goes round the design's own up axis and stays level. A view that was
+            // rolled, or is from straight above or below, goes to the side the arrow is on.
+            if (Math.abs(leanOf(then) ?? 1) > 1e-3) to.multiply(turned(Y, -x * by));
+            else to.premultiply(turned(view.up, (isOver(then) ? x : -x) * by));
+            to.multiply(turned(X, -y * by));
+        } else to.multiply(turned(Z, way === 'Clockwise' ? by : -by));
+        goTo(to.normalize());
+    }
+
+    function goTo(to) {
         view.begin();
         aim(null);
-        const { camera } = view;
-        const [from, to] = [camera.quaternion.clone(), facing(view, direction, over)];
+        heading = to;
+        const from = view.camera.quaternion.clone();
         // Longer for more than a quarter turn.
         const takes = 300 * Math.max(1, from.angleTo(to) / (Math.PI / 2));
         const id = going = ++ids;
@@ -344,11 +369,11 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
                 view.camera.quaternion.slerpQuaternions(from, to, t * (2 - t));
                 follow(view);
             });
-            if (t === 1) going = 0;
+            if (t === 1) { going = 0; heading = null; }
             view.redraw();
             return t < 1;
         });
     }
 
-    return { grab, keys, listen, lookFrom, stop };
+    return { grab, keys, listen, lookFrom, step, stop };
 }

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { isOver, leanOf, move } from '../viewer/src/spacemouse/view.js';
-import { facing, turner } from '../viewer/src/turn.js';
+import { facing, stepOf, turner } from '../viewer/src/turn.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const HIGH = 400;
@@ -194,6 +194,46 @@ for (const [name, up, at] of UPS) {
             assert.ok(it.view.camera.up.equals(it.view.up.clone().multiplyScalar(over ? -1 : 1)));
         }
     });
+    test(`the buttons at the view cube turn it in steps, which add up, with ${name} up`, () => {
+        const it = setUp({ up, at });
+        const back = () => new THREE.Vector3(0, 0, 1).applyQuaternion(it.view.camera.quaternion);
+        const front = back();
+        const right = new THREE.Vector3(1, 0, 0);
+        // Pressed again before the turn is over.
+        for (let k = 0; k < 6; k++) { it.turning.step('Right', 15); it.page.draw(2); }
+        it.page.draw(80);
+        assert.equal(it.page.waiting, 0);
+        near(back().distanceTo(right), 0);
+        near(leanOf(it.view), 0);
+        agrees(it);
+        it.turning.step('Left', 90);
+        it.page.draw(80);
+        near(back().distanceTo(front), 0);
+        // Over the top, and on.
+        it.turning.step('Up', 90);
+        it.page.draw(80);
+        near(back().distanceTo(it.view.up), 0);
+        it.turning.step('Up', 15);
+        it.page.draw(80);
+        assert.ok(isOver(it.view));
+        it.turning.step('Down', 90);
+        it.turning.step('Down', 15);
+        it.page.draw(80);
+        near(back().distanceTo(front), 0);
+        // Rolled, the design turns that way on screen, and an arrow goes to what is on its side.
+        it.turning.step('Clockwise', 90);
+        it.page.draw(80);
+        near(seen(it.view, up).x, seen(it.view, screenUp(it.view).cross(back()).toArray()).x);
+        it.turning.step('Left', 90);
+        it.page.draw(80);
+        near(back().distanceTo(it.view.up.clone().negate()), 0);
+        it.turning.step('Right', 90);
+        it.page.draw(80);
+        it.turning.step('Anticlockwise', 90);
+        it.page.draw(80);
+        near(back().distanceTo(front), 0);
+        near(leanOf(it.view), 0);
+    });
 }
 
 test('Alt pressed or let go in the middle of a drag turns nothing by itself', () => {
@@ -349,4 +389,8 @@ test('the arrows leave a view alone that something else has, and a drag takes ov
     it.by(pixels(0.1), 0, {}, 5);
     it.page.draw(50);
     assert.equal(it.page.waiting, 0);
+});
+
+test('a button at the view cube goes further with Shift, and less far with Ctrl', () => {
+    assert.deepEqual([{}, { shiftKey: true }, { ctrlKey: true }, { metaKey: true }].map(stepOf), [15, 90, 5, 5]);
 });

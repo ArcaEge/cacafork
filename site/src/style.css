@@ -30,7 +30,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .bar {
     display: flex;
     align-items: center;
-    gap: 14px;
+    --bar-gap: 14px;
+    gap: var(--bar-gap);
     min-width: 0;
     padding: 7px 14px;
     border-bottom: 1px solid var(--line);
@@ -49,19 +50,21 @@ a { color: inherit; text-underline-offset: 3px; }
 #another { margin-left: auto; }
 #another[hidden] + .bar-theme { margin-left: auto; }
 
+/* On the colour behind the view, so that they stand out from the bar. */
 .bar-button {
     padding: 3px 10px;
     border: 1px solid var(--line);
     border-radius: 3px;
-    background: var(--paper);
+    background: var(--film);
     color: var(--ink);
     font-size: 14px;
     white-space: nowrap;
     cursor: pointer;
 }
 .bar-button[aria-expanded="true"] { border-color: var(--red); }
-/* A button with only an icon: as tall as the words beside it. */
-.bar-icon { display: inline-flex; flex: none; align-items: center; padding: 3px 7px; }
+/* A button with only an icon: as tall as the words beside it, and as near to the last
+   button as those of the viewer's toolbar are to each other. */
+.bar-icon { display: inline-flex; flex: none; align-items: center; margin-left: calc(5px - var(--bar-gap)); padding: 3px 7px; }
 .bar-icon::before { content: '\200b'; }
 
 /* The theme's icon. Auto is a disc that is half light and half dark, and any theme without
@@ -83,7 +86,7 @@ a { color: inherit; text-underline-offset: 3px; }
 }
 
 /* The button for the shortcuts is no use without a keyboard. ? still opens the list. */
-.bar-keys { --cad-key-cut: var(--paper); }
+.bar-keys { --cad-key-cut: var(--film); }
 @media (hover: none) and (pointer: coarse) { .bar-keys { display: none; } }
 /* Among several files it keeps its place while one opens, so that the bar doesn't move. */
 @media (hover: hover) { body:has(.view:not(.is-one, [hidden])) .bar-keys[hidden] { display: inline-flex !important; visibility: hidden; } }
@@ -213,7 +216,7 @@ a { color: inherit; text-underline-offset: 3px; }
     .drop-note { font-size: 17px; }
     .phantom { width: min(74%, 300px); margin-bottom: 14px; }
     .block { align-self: stretch; border-left: 0; }
-    .bar { gap: 10px; padding: 6px 10px; }
+    .bar { --bar-gap: 10px; padding: 6px 10px; }
     .bar-summary { display: none; }
 }
 @media (max-height: 720px) and (min-width: 861px) { .phantom { width: 260px; margin-bottom: 12px; } }

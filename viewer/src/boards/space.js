@@ -1,3 +1,4 @@
+import { roomFor } from '../dom.js';
 import { fitView, toWorld } from './render.js';
 
 // Pan, zoom and pinch for a canvas, from FART (see boards/NOTICES.md). A frame that
@@ -27,11 +28,6 @@ export const MOVING = {
     'Shift+Wheel': ['Move sideways'],
     'Shift+Right click': ["The browser's own menu"],
 };
-
-/** How much of a view this wide to leave to the list at its side: none where little would be left. */
-export function roomFor({ offsetWidth }, whole) {
-    return offsetWidth && (offsetWidth < whole * 0.45 || whole - offsetWidth >= 360) ? offsetWidth + 8 : 0;
-}
 
 // `look()` says what there is to draw now: { surface, bounds, flipped, background,
 // draw(view) }. `side` is the list that floats over the left, and `click(x, y, view)`

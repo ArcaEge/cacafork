@@ -353,7 +353,7 @@ html.cad-locked { overflow: hidden; }
 
 .cad-root .cad-stage .cad-cube canvas { cursor: pointer; }
 
-/* The home button and the four turn arrows sit around the cube. */
+/* The home button and the buttons that turn and roll the view sit around the cube. */
 .cad-root .cad-cube-home,
 .cad-root .cad-cube-turn {
     position: absolute;
@@ -376,6 +376,11 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-cube-turn.is-down { bottom: 0; left: calc(55 * var(--px)); transform: rotate(180deg); }
 .cad-root .cad-cube-turn.is-left { top: calc(55 * var(--px)); left: 0; transform: rotate(-90deg); }
 .cad-root .cad-cube-turn.is-right { top: calc(55 * var(--px)); right: 0; transform: rotate(90deg); }
+.cad-root .cad-cube-turn.is-anticlockwise,
+.cad-root .cad-cube-turn.is-clockwise { top: calc(3 * var(--px)); }
+.cad-root .cad-cube-turn.is-anticlockwise { left: calc(32 * var(--px)); transform: scaleX(-1); }
+.cad-root .cad-cube-turn.is-clockwise { right: calc(32 * var(--px)); }
+.cad-root .cad-cube-turn:is(.is-clockwise, .is-anticlockwise) svg { width: calc(14 * var(--px)); height: calc(14 * var(--px)); }
 .cad-root .cad-cube-home:hover,
 .cad-root .cad-cube-turn:hover { background: var(--cad-hover); color: var(--cad-pick-line); }
 
@@ -1129,6 +1134,7 @@ button[aria-expanded="true"] .cad-key { stroke: var(--cad-key-cut, var(--cad-pan
 }
 .cad-root .cad-files-search {
     display: flex;
+    background: var(--cad-field, none);
     flex: 1 1 calc(150 * var(--px));
     align-items: center;
     gap: calc(6 * var(--px));
@@ -1158,6 +1164,7 @@ button[aria-expanded="true"] .cad-key { stroke: var(--cad-key-cut, var(--cad-pan
 @media (pointer: coarse) { .cad-root .cad-files-search input { font-size: 16px; } }
 .cad-root .cad-files-tabs {
     display: flex;
+    background: var(--cad-field, none);
     flex: 1 1 calc(150 * var(--px));
     height: calc(28 * var(--px));
     border: 1px solid var(--cad-line);
@@ -1177,7 +1184,7 @@ button[aria-expanded="true"] .cad-key { stroke: var(--cad-key-cut, var(--cad-pan
     border: 0;
     cursor: pointer;
 }
-.cad-root button.cad-files-tab:hover { background: var(--cad-hover); }
+.cad-root button.cad-files-tab:hover { background: var(--cad-hover); color: var(--cad-ink); }
 .cad-root button.cad-files-tab[aria-selected="true"] { color: var(--cad-panel-solid); background: var(--cad-ink); }
 .cad-root button.cad-files-tab:focus-visible { outline: 2px solid var(--cad-pick-line); outline-offset: -2px; }
 

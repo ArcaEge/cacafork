@@ -29,6 +29,8 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `gaps.js`: the gaps between parts, in colour and as labels. unc's `measure.clearances` gives them as it finds them, and what came since the last quarter of a second becomes one mesh. Two parts by themselves are measured twice: their sides first, and then their colours, which take longer
 - `picking.js`: what is under the pointer. It goes by boxes around every 64 triangles and pieces of edge, since a click that looked at each of the millions in a big design held the page up
 - `round.js`: round faces with more sides than the file gives them, which unc's `rounded` works out. Files stop at about 24 sides a turn, where a shaft can seem to touch a hole that it has room in. A tenth of a second of it is done before the design is first drawn, and the rest in short turns after, what is seen first. A design gets 1.5 million triangles more at most, a phone 300,000. The design that unc gave isn't changed, so exports are the same
+- `cube.js`: the shape of the view cube, with the part of it that each face, edge and corner is, and what is drawn on its sides
+- `framing.js`: where the camera goes to have something fill the view
 - `turn.js`: how the mouse, a finger, the arrow keys and the view cube turn the 3D view, and the turn to a side of it. three.js's OrbitControls only pans and zooms, as it stops at the top and the bottom
 - `browser-edge.js`: the right edge of the browser and of a board's lists, which drags
 - `outlines.js`: the lines down the sides of round faces, in wireframe

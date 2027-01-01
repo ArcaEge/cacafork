@@ -4,7 +4,7 @@
 import { doing, keyOf } from '../keys.js';
 
 // Held down, these would only flicker.
-const ONCE = new Set(['F', 'H', 'M', 'V', '`', 'Ctrl+Shift+M', 'Alt+3']);
+const ONCE = new Set(['F', 'Shift+F', 'H', 'M', 'V', '`', 'Ctrl+Shift+M', 'Alt+3']);
 
 /** Does what a press is for, by `groups`. Whether it was for anything. */
 export function press(event, groups) {
@@ -22,6 +22,7 @@ export function viewKeys(ground, grid, home) {
     return {
         title: 'View',
         keys: {
+            F: ['Fit the view', () => ground.fit(true)],
             Home: ['Fit the view', () => ground.fit(true)],
             'Ctrl+Home': home,
             F1: ['Zoom in', () => ground.zoom(1)],

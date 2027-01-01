@@ -60,6 +60,8 @@ const tree = {
     caret: line('M6 4.5 9.5 8 6 11.5'),
     home: line('M2.5 8 8 3l5.5 5M4.2 6.7v6.3h7.6V6.7'),
     turn: SVG('<path d="M8 3.5 13 11H3z" fill="currentColor"/>'),
+    // Clockwise. The other way round is its mirror image.
+    roll: line('M2.2 10.4A6.4 6.4 0 0 1 12.6 6.6M13.4 2.6v4.6H8.8'),
 };
 
 // A cube, for the ways to draw a body: its outline, the edges in front and
@@ -84,8 +86,9 @@ const tools = {
     fit: line('M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10'),
     projection: line('M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6'),
     up: line('M8 13.5v-11M4.5 6 8 2.5 11.5 6'),
-    display: line('M1.7 2.5h12.6v8.6H1.7zM8 11.1v2.4M5.2 13.5h5.6', '<path d="M8 4.3l2.6 1.3v2.6L8 9.5 5.4 8.2V5.6z" fill="currentColor"/>'),
-    inspect: line('M10.2 10.2 14 14', '<circle cx="6.8" cy="6.8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
+    export: line('M5.2 6.5H3v7h10v-7h-2.2M8 10V2M5.2 4.6 8 1.8l2.8 2.8'),
+    // A microscope.
+    inspect: line('M6.2 2.2 9 3.3 7 8.6 4.2 7.5zM8.6 4.6a4.6 4.6 0 0 1-.6 8.9M3 13.5h10.5M3.5 10.5h4'),
     full: line('M2.5 6V2.5H6M2.5 2.5 6 6M10 2.5h3.5V6M13.5 2.5 10 6M13.5 10v3.5H10M13.5 13.5 10 10M6 13.5H2.5V10M2.5 13.5 6 10'),
     exit: line('M6 2.5V6H2.5M6 6 2.5 2.5M10 2.5V6h3.5M10 6l3.5-3.5M10 13.5V10h3.5M10 10l3.5 3.5M6 13.5V10H2.5M6 10l-3.5 3.5'),
     section: line('M2.5 3.5h11v9h-11zM2.5 12.5 8 7M5.5 12.5 8 10M2.5 9 8 3.5M8 1.5v13'),

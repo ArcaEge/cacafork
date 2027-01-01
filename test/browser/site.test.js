@@ -838,6 +838,31 @@ describe('the look', () => {
         assert.equal(await section.isVisible(), true);
         await page.context().close();
     });
+    test('F fits the view and leaves it turned as it was, and Display has the icon of its style', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
+        await drawn(page);
+        const cube = () => page.locator('.cad-cube canvas').evaluate((canvas) => canvas.toDataURL());
+        const canvas = page.locator('.cad-stage > canvas');
+        await canvas.hover();
+        await page.keyboard.down('ArrowRight');
+        await page.waitForTimeout(300);
+        await page.keyboard.up('ArrowRight');
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(300);
+        const [turned, far] = [await cube(), await canvas.screenshot()];
+        await page.keyboard.press('f');
+        await page.waitForTimeout(1500);
+        assert.equal(await cube(), turned);
+        assert.notDeepEqual(await canvas.screenshot(), far);
+        const display = page.getByRole('button', { name: 'Display' });
+        await display.click();
+        const wireframe = page.getByRole('menuitemradio', { name: 'Wireframe' });
+        const icon = await wireframe.locator('.cad-icon').innerHTML();
+        await wireframe.click();
+        assert.equal(await display.locator('.cad-icon').innerHTML(), icon);
+        await page.context().close();
+    });
     test('the history note floats in the corner and moves nothing', async () => {
         for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
             const page = await visit(home, { viewport });

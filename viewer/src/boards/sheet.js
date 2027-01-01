@@ -226,7 +226,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
     };
     const up = plain('Sheet above', 'Go to the sheet this one is placed on (Alt+Up)', icons.tools.up, () => open(sheets[at].parent));
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
-    const fit = plain('Fit', 'Fit the sheet to the view (Home)', icons.tools.fit, () => ground.fit(true));
+    const fit = plain('Fit', 'Fit the sheet to the view (F)', icons.tools.fit, () => ground.fit(true));
     open(0);
 
     // ---- the keys ----
