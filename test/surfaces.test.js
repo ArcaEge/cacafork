@@ -39,6 +39,32 @@ test('a flat face that runs into a round one is not part of it', async () => {
     assert.deepEqual(sizesOf(body, wholeOf(body)), [1, 1, 1, 1, 16, 16]);
 });
 
+const edgesOf = (body, whole) => [...new Set(Array.from(body.edgeStarts, (_, curve) => whole.curvesWith(curve)))];
+const pointsOf = (body, { curve, backwards }) => {
+    const ends = [[...body.edges.subarray(body.edgeStarts[curve] * 6).slice(0, 3)], [...body.edges.subarray(0, (body.edgeStarts[curve + 1] ?? body.edges.length / 6) * 6).slice(-3)]];
+    return backwards ? ends.reverse() : ends;
+};
+
+test('the pieces of a round edge are one, one after the other', async () => {
+    const pin = await pulledUp(arc(0, 0, 5, 0, 2 * Math.PI, 48).slice(0, 48));
+    const slot = await pulledUp([...arc(10, 0, 4, -Math.PI / 2, Math.PI / 2, 16), ...arc(-10, 0, 4, Math.PI / 2, 1.5 * Math.PI, 16)]);
+    assert.equal(edgesOf(pin, wholeOf(pin)).length, 2);
+    // Each end of it has two round edges and two straight ones.
+    assert.equal(edgesOf(slot, wholeOf(slot)).length, 8);
+    for (const body of [pin, slot]) {
+        for (const chain of edgesOf(body, wholeOf(body))) {
+            const points = chain.map((one) => pointsOf(body, one));
+            for (let k = 1; k < points.length; k++) assert.deepEqual(points[k][0], points[k - 1][1]);
+            if (body === pin) assert.deepEqual(points[0][0], points.at(-1)[1]);
+        }
+    }
+});
+
+test('edges that meet at a corner are on their own', async () => {
+    const body = await pulledUp(arc(0, 0, 5, 0, 2 * Math.PI, 4).slice(0, 4));
+    assert.equal(edgesOf(body, wholeOf(body)).length, 12);
+});
+
 test('sides that meet at an edge are on their own', async () => {
     const body = await pulledUp(arc(0, 0, 5, 0, 2 * Math.PI, 8).slice(0, 8));
     assert.deepEqual(sizesOf(body, wholeOf(body)), Array(10).fill(1));

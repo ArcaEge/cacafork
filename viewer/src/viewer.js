@@ -874,39 +874,57 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             });
             if (!hit) return pickFace();
 
-            const { starts } = hit.object.userData;
-            const position = hit.object.geometry.attributes.position;
-            const curve = partAt(starts, hit.index / 2);
-            const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
+            const curve = partAt(hit.object.userData.starts, hit.index / 2);
+            const curves = surfacesBeside(hit.object)?.curvesWith(curve) || [{ curve, backwards: false }];
             const matrix = toModel(hit.object);
-            const { pick, ends } = sameCurve([hit.object, curve, position, ...matrix.elements], () => curveOf(hit.object, curve, starts[curve], end, matrix));
+            const { pick, ends } = sameCurve([hit.object, curves[0].curve, curves.length, hit.object.geometry.attributes.position, ...matrix.elements], () => curveOf(hit.object, curves, matrix));
+            // A short edge keeps room between its ends to be picked itself.
+            const close = ends.length ? Math.min(7, Math.max(4, longOnScreen(pick.segments, rect, 35) / 5)) : 0;
             return ends.find(({ point }) => {
                 const [x, y] = toScreen(point, rect);
-                return Math.hypot(x - event.clientX, y - event.clientY) < 9;
+                return Math.hypot(x - event.clientX, y - event.clientY) < close;
             }) || pick;
+        }
+        // How many pixels long something is, as far as `most`.
+        function longOnScreen(segments, rect, most) {
+            let long = 0;
+            let [x, y] = toScreen(segments[0][0], rect);
+            for (const [, point] of segments) {
+                const [u, v] = toScreen(point, rect);
+                long += Math.hypot(u - x, v - y);
+                if (long >= most) return most;
+                [x, y] = [u, v];
+            }
+            return long;
+        }
+        // The surfaces that a body's edges are between. (A sketch has none.)
+        function surfacesBeside({ parent }) {
+            const mesh = parent.children.find((one) => one.userData.body);
+            return mesh?.userData.faceStarts?.length ? surfacesOn(mesh) : null;
         }
         // Whether an edge only divides a surface in two, like a cylinder that
         // its program keeps as two halves. The surface is picked there.
-        function isSeam({ object, index }) {
-            const mesh = object.parent.children.find((one) => one.userData.body);
-            return Boolean(mesh?.userData.faceStarts?.length) && surfacesOn(mesh).isSeam(partAt(object.userData.starts, index / 2));
-        }
+        const isSeam = ({ object, index }) => Boolean(surfacesBeside(object)?.isSeam(partAt(object.userData.starts, index / 2)));
         // An edge or curve to measure, and its two ends.
         const sameCurve = remembered();
-        function curveOf(object, curve, start, end, matrix) {
+        function curveOf(object, curves, matrix) {
             const { position } = object.geometry.attributes;
-            const { label } = object.userData;
-            const segments = [];
-            for (let k = start; k < end; k++) {
-                segments.push([
-                    new THREE.Vector3().fromBufferAttribute(position, k * 2).applyMatrix4(matrix),
-                    new THREE.Vector3().fromBufferAttribute(position, k * 2 + 1).applyMatrix4(matrix),
-                ]);
-            }
-            const key = `${object.uuid} curve ${curve}`;
+            const { starts, label } = object.userData;
+            const corner = (v) => new THREE.Vector3().fromBufferAttribute(position, v).applyMatrix4(matrix);
+            const segments = curves.flatMap(({ curve, backwards }) => {
+                const end = curve + 1 < starts.length ? starts[curve + 1] : position.count / 2;
+                const pieces = [];
+                for (let k = starts[curve]; k < end; k++) pieces.push([corner(k * 2), corner(k * 2 + 1)]);
+                return backwards ? pieces.reverse().map(([a, b]) => [b, a]) : pieces;
+            });
+            const key = `${object.uuid} curve ${curves[0].curve}`;
+            const [first, last] = [segments[0], segments[segments.length - 1]];
+            const way = ([a, b]) => b.clone().sub(a).normalize();
+            // One that closes smoothly, like a circle, has no ends.
+            const closes = first[0].distanceTo(last[1]) < 1e-5 && way(first).dot(way(last)) > 0.8;
             return {
                 pick: { ...describeCurve(segments), segments, label, key, object },
-                ends: [segments[0][0], segments[segments.length - 1][1]].map((point) => ({ type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object })),
+                ends: closes ? [] : [first[0], last[1]].map((point) => ({ type: 'Point', point, segments: [[point, point]], label, key: `${key} point ${point.toArray()}`, object })),
             };
         }
 

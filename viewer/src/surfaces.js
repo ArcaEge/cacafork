@@ -1,6 +1,7 @@
-// Whole surfaces, for what the pointer is on. A file can have one in several
+// Whole surfaces and edges, for what the pointer is on. A file can have one in several
 // faces: many programs keep a cylinder as two halves, and a mesh (STL, 3MF, ...)
-// has each flat side of its round faces as one of its own.
+// has each flat side of its round faces as one of its own. The edges of those
+// come in as many pieces.
 
 // Sides of a mesh that meet at less than this go on smoothly. Where they meet
 // at more unc draws an edge.
@@ -51,11 +52,13 @@ function isSame(one, two) {
 
 // `corners` are a body's triangles and `faceStarts` where each of its faces
 // starts in them, `edges` and `edgeStarts` its curves likewise, and `known` what
-// its faces are exactly, where that is known. Gives { facesWith(face), isSeam(curve) }:
-// the faces of the surface that one is in, and whether a curve only divides one.
+// its faces are exactly, where that is known. Gives { facesWith(face),
+// isSeam(curve), curvesWith(curve) }: the faces of the surface that one is in,
+// whether a curve only divides one, and the curves of the edge that one is in,
+// one after the other, as { curve, backwards }.
 export function wholeSurfaces({ corners, faceStarts, edges = null, edgeStarts = null, known = null }) {
     const count = faceStarts.length;
-    const alone = { facesWith: (face) => [face], isSeam: () => false };
+    const alone = { facesWith: (face) => [face], isSeam: () => false, curvesWith: (curve) => [{ curve, backwards: false }] };
     const triangles = corners.length / 9;
     if (count < 2 || triangles > MOST) return alone;
     const isMesh = !known?.some((one) => one && one.kind !== 'plane');
@@ -89,15 +92,16 @@ export function wholeSurfaces({ corners, faceStarts, edges = null, edgeStarts = 
     const endOf = (face) => (face + 1 < count ? faceStarts[face + 1] : triangles);
 
     const seams = new Set();
+    const curves = besideCurves();
     if (isMesh) joinSides(); else joinHalves();
+    const linked = joinCurves();
 
-    // Faces on either side of a curve that are the same exact surface.
-    function joinHalves() {
-        if (!edges || !edgeStarts) return;
+    function curveEnd(curve) { return curve + 1 < edgeStarts.length ? edgeStarts[curve + 1] : edges.length / 6; }
+    // The curves, each with the faces on either side of it: [face, triangle][].
+    function besideCurves() {
         const curves = new Map();
-        for (let curve = 0; curve < edgeStarts.length; curve++) {
-            const end = curve + 1 < edgeStarts.length ? edgeStarts[curve + 1] : edges.length / 6;
-            const k = ((edgeStarts[curve] + end) >> 1) * 6;
+        for (let curve = 0; edges && curve < (edgeStarts?.length || 0); curve++) {
+            const k = ((edgeStarts[curve] + curveEnd(curve)) >> 1) * 6;
             if (k + 5 < edges.length) curves.set(sideOf(idOf(edges, k), idOf(edges, k + 3)), { curve, on: [] });
         }
         for (let face = 0; face < count; face++) {
@@ -109,8 +113,12 @@ export function wholeSurfaces({ corners, faceStarts, edges = null, edgeStarts = 
                 }
             }
         }
-        for (const { curve, on } of curves.values()) {
-            if (on.length !== 2) continue;
+        return [...curves.values()].filter(({ on }) => on.length === 2);
+    }
+
+    // Faces on either side of a curve that are the same exact surface.
+    function joinHalves() {
+        for (const { curve, on } of curves) {
             const [[one, s], [two, t]] = on;
             // (Two cones can meet at their wide ends.)
             if ((one !== two && !isSame(known[one], known[two])) || turn(normalOf(s), normalOf(t)) < SMOOTH) continue;
@@ -166,6 +174,43 @@ export function wholeSurfaces({ corners, faceStarts, edges = null, edgeStarts = 
         }
     }
 
+    // Curves that go on smoothly between the same two surfaces. Gives what comes
+    // after each end of a curve, by twice its number and 1 more for its far end.
+    function joinCurves() {
+        const ends = new Map();
+        for (const { curve, on } of curves) {
+            if (seams.has(curve)) continue;
+            const [one, two] = on.map(([face]) => rootOf(face));
+            const pair = Math.min(one, two) * count + Math.max(one, two);
+            for (const [k, from, to] of [[0, edgeStarts[curve] * 6, 3], [1, curveEnd(curve) * 6 - 3, -3]]) {
+                const way = [0, 1, 2].map((axis) => edges[from + to + axis] - edges[from + axis]);
+                const long = Math.hypot(...way) || 1;
+                const key = `${idOf(edges, from)} ${pair}`;
+                if (!ends.has(key)) ends.set(key, []);
+                ends.get(key).push({ end: curve * 2 + k, way: way.map((value) => value / long) });
+            }
+        }
+        const linked = new Map();
+        for (const here of ends.values()) {
+            if (here.length !== 2 || turn(here[0].way, here[1].way) > -SMOOTH) continue;
+            linked.set(here[0].end, here[1].end);
+            linked.set(here[1].end, here[0].end);
+        }
+        return linked;
+    }
+    const chains = new Map();
+    function chainOf(curve) {
+        // Back to where it starts, or once round.
+        let first = curve * 2;
+        for (let before = linked.get(first); before !== undefined && before >> 1 !== curve; before = linked.get(first)) first = before ^ 1;
+        const chain = [];
+        for (let at = first; at !== undefined; at = linked.get(at ^ 1)) {
+            if (chain.length && at === first) break;
+            chain.push({ curve: at >> 1, backwards: Boolean(at & 1) });
+        }
+        return chain;
+    }
+
     const groups = new Map();
     for (let face = 0; face < count; face++) {
         const root = rootOf(face);
@@ -179,6 +224,13 @@ export function wholeSurfaces({ corners, faceStarts, edges = null, edgeStarts = 
             return size > MOST_LIT ? [face] : faces;
         },
         isSeam: (curve) => seams.has(curve),
+        curvesWith(curve) {
+            if (!chains.has(curve)) {
+                const chain = chainOf(curve);
+                for (const one of chain) chains.set(one.curve, chain);
+            }
+            return chains.get(curve);
+        },
     };
 }
 
