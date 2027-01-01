@@ -16,7 +16,7 @@ import { iconSet } from './icons.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
-import { bodyObject, centreOfMass, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
+import { bodyObject, centreOfMass, drawInOrder, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
 import { dotMaterials, litUp } from './lit.js';
 import { outlines } from './outlines.js';
 import { piecesNear } from './picking.js';
@@ -2006,6 +2006,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
         // Puts the current style, section and isolation on every body,
         // including bodies drawn after the style was picked.
         function dress() {
+            drawInOrder(meshes, style === 'xray' || seeThrough());
             for (const mesh of meshes) {
                 prepare(mesh);
                 const material = mesh.material;

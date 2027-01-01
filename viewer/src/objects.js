@@ -36,6 +36,20 @@ export function centreOfMass(object) {
     return closed && volume > 0 ? sum.divideScalar(volume) : box.getCenter(new THREE.Vector3());
 }
 
+// Has see-through bodies drawn in one order from wherever they are seen, the
+// largest first, so that what is small shows through what it is in or on.
+// three.js goes by how far off their middles are, and where two swap places as the
+// view turns, all of the one is suddenly over the other.
+export function drawInOrder(meshes, on) {
+    const sizes = new Map(on ? meshes.map((mesh) => {
+        if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
+        return [mesh, mesh.geometry.boundingSphere.radius * mesh.matrixWorld.getMaxScaleOnAxis()];
+    }) : []);
+    // (After the grid, which is at -1, and before their edges, at 0.)
+    const sorted = on ? [...meshes].sort((a, b) => sizes.get(b) - sizes.get(a)) : meshes;
+    sorted.forEach((mesh, k) => { mesh.renderOrder = on ? (k + 1) / (sorted.length + 1) - 1 : 0; });
+}
+
 // A body's corners, normals and edges, as attributes.
 function shapeOf(body) {
     const geometry = new THREE.BufferGeometry();
