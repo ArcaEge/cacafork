@@ -32,7 +32,7 @@ export const markup = ({ pane = 'Browser', up = 'Which axis points up', timeline
         <div class="cad-tools" data-cad-tools>
             ${tool('data-cad-mode="translate" aria-pressed="true"', 'Drag the arrows to move', 'Move')}
             ${tool('data-cad-mode="rotate" aria-pressed="false"', 'Drag the rings to rotate', 'Rotate')}
-            ${tool('data-cad-isolate aria-pressed="false"', 'Show only the selection', 'Isolate')}
+            ${tool('data-cad-isolate aria-pressed="false" aria-keyshortcuts="I"', 'Show only the selection (I)', 'Isolate')}
             ${tool('data-cad-reset', 'Put everything back where it was', 'Reset')}
             ${tool('data-cad-scene data-cad-fit', 'Fit the model, or what is selected, to the view (F)', 'Fit')}
             ${tool('data-cad-scene data-cad-projection', 'Orthographic or perspective', 'Orthographic')}

@@ -81,7 +81,7 @@ Several bodies that are selected, here or in the browser, are lit up in the view
 
 The buttons round the view cube work as Onshape's do. The four arrows turn the view and the two bent ones roll it, by 15° at a press, by 90° with Shift and by 5° with Ctrl (or Cmd). Presses add up. In a rolled view, or straight from above, the arrows go to what is on their side of the screen, and the next drag levels it, as after a free turn.
 
-Fit, or F, zooms and moves the view until what is selected fills it, or all that is shown where nothing is, and leaves it turned as it was. It eases there, unless the system asks for less motion. A face, edge or point that was clicked stands for its body, as with V. The design goes in the middle of what the browser leaves free. The home button of the view cube is for the first view of all of it.
+Fit, or F, zooms and moves the view until what is selected fills it, or all that is shown where nothing is, and leaves it turned as it was. It eases there, unless the system asks for less motion. A face, edge or point that was clicked stands for its body, as with V. The design goes in the middle of what the browser leaves free. The home button of the view cube turns and moves back to the first view of all of it, as smoothly.
 
 The arrow keys take the view round the design for as long as they are held, the way the arrows at the view cube do: Right goes round to its right side. Two at once go slantwise, and Shift goes three times as fast. They stay with what moves by them when it has the keyboard: the timeline's marker, a slider, or a file in the list.
 

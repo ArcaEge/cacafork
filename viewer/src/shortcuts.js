@@ -3,6 +3,7 @@
 // it can't name a key that does nothing.
 
 import { button, el } from './dom.js';
+import { growing } from './grow.js';
 import { isAsking, isTyping } from './keys.js';
 
 const isMac = () => /mac|iphone|ipad/i.test(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform || '');
@@ -57,7 +58,6 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     const panel = el('div', 'cad-dialog cad-shortcuts');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', 'Keyboard shortcuts');
-    panel.tabIndex = -1;
     panel.hidden = true;
     const head = el('div', 'cad-dialog-head');
     const shut = button('cad-dialog-close', '×', 'Close (Esc)');
@@ -65,8 +65,12 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     shut.addEventListener('click', () => close());
     head.append(el('div', 'cad-dialog-title', 'KEYBOARD SHORTCUTS'), shut);
     const body = el('div', 'cad-dialog-body');
+    body.tabIndex = -1;
+    const all = el('div', 'cad-shortcuts-groups');
+    body.append(all);
     panel.append(head, body);
     stage.append(panel);
+    growing(panel, { signal });
 
     const opener = own ?? button('cad-tool cad-shortcuts-open', '', 'Keyboard shortcuts (?)');
     if (own) {
@@ -88,7 +92,7 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
     // (Of the element the viewer is in the shadow of, where it is in one.)
     const focused = () => panel.getRootNode().activeElement;
     function fill() {
-        body.replaceChildren(...groups().map(({ title, keys }) => [title, linesOf(keys)]).filter(([, lines]) => lines.length).map(([title, lines]) => {
+        all.replaceChildren(...groups().map(({ title, keys }) => [title, linesOf(keys)]).filter(([, lines]) => lines.length).map(([title, lines]) => {
             const group = el('div', 'cad-shortcuts-group');
             const heading = el('p', 'cad-board-heading', title);
             heading.setAttribute('role', 'heading');
@@ -110,9 +114,9 @@ export function shortcuts({ stage, tools, icon, own = null, groups, signal }) {
         before = focused();
         panel.hidden = false;
         opener.setAttribute('aria-expanded', 'true');
-        panel.scrollTop = 0;
+        body.scrollTop = 0;
         // (So that it is read out, and the arrows scroll it.)
-        panel.focus({ preventScroll: true });
+        body.focus({ preventScroll: true });
     }
     function close() {
         if (!isOn()) return false;

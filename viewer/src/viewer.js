@@ -6,27 +6,30 @@ import { browserEdge } from './browser-edge.js';
 import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
-import { button, decorate, el, morph, reicon, relabel, roomFor, showText } from './dom.js';
+import { button, decorate, el, reicon, relabel, roomFor, showText } from './dom.js';
 import { earlyView } from './early.js';
 import { easer } from './ease.js';
+import { foldable, onceStill } from './fold.js';
+import { growing } from './grow.js';
 import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
-import { cubeShape, drawSide, lettering, regionAt, ROUND, SIDES } from './cube.js';
+import { TRIAD, cubeShape, drawSide, lettering, REACH, regionAt, SIDES } from './cube.js';
 import { doing, isAsking, keyOf, movesBy, nameOf } from './keys.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
 import { bodyObject, centreOfMass, drawInOrder, letGo, massOf, planeObject, planeQuad, sketchObject } from './objects.js';
-import { dotMaterials, litUp } from './lit.js';
+import { comeNearer, dotMaterials, litUp } from './lit.js';
 import { outlines } from './outlines.js';
 import { piecesNear } from './picking.js';
 import { pointing, remembered } from './pointing.js';
 import { FUSION } from './programs.js';
 import { progressLine } from './progress-line.js';
 import { rounding } from './round.js';
-import { boxCorners, framing } from './framing.js';
+import { bend, boxCorners, framing, poseOf, setPose, slowerFor } from './framing.js';
+import { settle as settleUp } from './spacemouse/view.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
 import { shortcuts } from './shortcuts.js';
@@ -36,6 +39,7 @@ import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
+import { morph, paced, holdOut, SWITCH, tip } from './icon-motion.js';
 import { outlineOf, sweeping } from './sweep.js';
 import { stepOf, turner, TURNING } from './turn.js';
 import { steps, shownStep } from './steps.js';
@@ -108,10 +112,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
 
     // The full-page switch works before the design has loaded.
     const fullButton = decorate(host.querySelector('[data-cad-full]'), icons.tools.full, 'Shift+F');
-    for (const [selector, icon, key] of [
+    for (const [selector, icon] of [
         ['[data-cad-mode="translate"]', icons.tools.move],
         ['[data-cad-mode="rotate"]', icons.tools.rotate],
-        ['[data-cad-isolate]', icons.tools.isolate, 'I'],
+        ['[data-cad-isolate]', icons.tools.isolate],
         ['[data-cad-reset]', icons.tools.reset],
         ['[data-cad-fit]', icons.tools.fit],
         ['[data-cad-projection]', icons.tools.projection],
@@ -119,7 +123,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         ['[aria-haspopup]:has(+ [data-cad-display-menu])', icons.tools.edges],
         ['[aria-haspopup]:has(+ [data-cad-export-menu])', icons.tools.export],
         ['[aria-haspopup]:has(+ [data-cad-inspect-menu])', icons.tools.inspect],
-    ]) decorate(host.querySelector(selector), icon, key);
+    ]) decorate(host.querySelector(selector), icon);
     fullButton.hidden = !fullPage;
     const setFull = (on) => {
         frame.classList.toggle('is-fullpage', on);
@@ -186,6 +190,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     }, { capture: true, signal: stop.signal });
 
     cleanups.push(browserEdge(stage, stage.querySelector('.cad-browser')));
+    for (const panel of stage.querySelectorAll('.cad-panels > .cad-dialog')) growing(panel, { signal: stop.signal });
 
     working(starting);
     // The parts of a big file that are ready are looked at meanwhile.
@@ -288,6 +293,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const perspective = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
         const orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 1000);
         let camera = orthographic;
+        // What it is drawn with on the way from the one to the other, and how much perspective
+        // that has, from 0 to 1. All the rest goes by `camera`, which is the next one at once.
+        const lens = new THREE.PerspectiveCamera();
+        let bent = null;
         const halfFov = THREE.MathUtils.degToRad(perspective.fov) / 2;
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         cleanups.push(() => { lights.dispose(); shade.dispose(); filling.dispose(); renderer.dispose(); renderer.forceContextLoss(); });
@@ -316,8 +325,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             if (muted) return;
             beforeRender.forEach((step) => step());
             lights.aim(camera, framed.center, framed.radius);
-            renderer.render(three, camera);
-            if (shaded()) shade.draw(three, camera, Math.min(framed.radius * 0.09, viewHeight() * 0.06), cut.plane);
+            const eye = bent === null ? camera : bend(lens, camera, controls.target, { half: viewHeight() / 2, slope: Math.tan(halfFov) * Math.max(bent, 0.01), aspect: perspective.aspect });
+            renderer.render(three, eye);
+            if (shaded()) shade.draw(three, eye, Math.min(framed.radius * 0.09, viewHeight() * 0.06), cut.plane);
             afterRender.forEach((step) => step());
         };
         controls.addEventListener('change', render);
@@ -903,8 +913,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             },
         });
         // One picked while the browser was folded up is shown once it is open.
-        host.querySelector('.cad-browser details').addEventListener('toggle', (event) => {
-            if (event.target.open && lit) reveal(lit);
+        foldable(host.querySelector('.cad-browser details')).addEventListener('toggle', ({ target }) => {
+            onceStill(target, () => { if (target.open && lit) reveal(lit); });
         }, { signal: stop.signal });
 
         // ---- measuring ----
@@ -1177,7 +1187,6 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             picks.forEach((pick, k) => row(`Selection ${k + 1}`, describe(pick), pick.label));
             if (picks.length) results().forEach(([label, value]) => row(label, value));
             if (picks.length) body.append(list);
-            if (picks.length === 1) body.append(el('p', 'cad-dialog-note', 'Click something else to measure between them.'));
             if (picks.length === 1 && isFlat(picks[0])) {
                 const along = button('cad-tool cad-cut-here', 'Section along this face', 'Cut the model open along this face');
                 along.addEventListener('click', () => {
@@ -1190,7 +1199,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 fit.addEventListener('click', () => setGaps(true));
                 body.append(fit);
             }
-            panel.replaceChildren(head, body);
+            // (Closing, it still shows what it did.)
+            if (picks.length) panel.replaceChildren(head, body);
             panel.hidden = !picks.length;
             render();
         }
@@ -1338,7 +1348,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         const views = entry({ label: 'Named Views', icon: icons.tree.folder, open: false });
         for (const [label, direction] of [['TOP', [0, 1, 0.0001]], ['FRONT', [0, 0, 1]], ['RIGHT', [1, 0, 0]], ['HOME', [1, 0.8, 1]]]) {
             views.children.append(setLeaf(entry({ label, icon: icons.tree.view,
-                onSelect: () => (label === 'HOME' ? fit() : lookFrom(new THREE.Vector3(...direction))), selectTitle: `Look at the design from the ${label.toLowerCase()}` })).item);
+                onSelect: () => (label === 'HOME' ? goHome() : lookFrom(new THREE.Vector3(...direction))), selectTitle: `Look at the design from the ${label.toLowerCase()}` })).item);
         }
         if (pictureUrl) {
             views.children.append(setLeaf(entry({ label: 'Saved picture', icon: icons.tree.picture,
@@ -1636,25 +1646,47 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             return box;
         }
 
+        // How the design stands: the way it is turned, its ground, and the colours of the axes on that.
+        const tipping = easer();
+        cleanups.push(tipping.stop);
+        const axisColours = () => [axes.material.uniforms.xColor.value, axes.material.uniforms.otherColor.value, upAxis.material.color];
+        const stance = () => [...model.quaternion.toArray(), grid.position.x, grid.position.z, grid.scale.x, ...axisColours().flatMap((colour) => colour.toArray())];
+        // What the view is aimed at, as the design has it, so that it is the same point when that turns.
+        const aimedAt = () => controls.target.clone().applyQuaternion(model.quaternion.clone().invert());
+        function stand(numbers) {
+            const aim = aimedAt();
+            model.quaternion.fromArray(numbers).normalize();
+            model.updateMatrixWorld(true);
+            const along = aim.applyQuaternion(model.quaternion).sub(controls.target);
+            controls.target.add(along);
+            camera.position.add(along);
+            camera.updateMatrixWorld();
+            layGrid(...numbers.slice(4, 7));
+            axisColours().forEach((colour, k) => colour.fromArray(numbers, 7 + k * 3));
+            if (selected) placePivot();
+        }
+
         // From the given direction (the view's, with up as up), or the home
         // view. `upward` is up on screen, for a view that was turned over.
-        // `smooth` has it ease there, which is for one seen from the same side.
+        // `smooth` has it ease there, turning on the way where that is another side.
         // `closer`, called once all of it is framed, can frame something else.
         function fit(direction, upward = UP, smooth = false, closer = () => {}) {
             turning.stop();
-            const seen = () => [Math.log(viewHeight()), ...controls.target.toArray()];
-            const start = smooth && !stillness.matches ? seen() : null;
-            if (start) muted = true; else easing.stop();
+            const seen = () => [Math.log(viewHeight()), ...aimedAt().toArray()];
+            const pose = poseOf(camera);
+            const start = smooth && !stillness.matches ? [...seen(), ...pose] : null;
+            const stood = stance();
+            if (start) muted = true; else { easing.stop(); tipping.stop(); }
             camera.up.copy(upward);
             // Home is from above for a flat drawing (a DXF), else at an angle.
             const home = design.flat ? new THREE.Vector3(0, 1, 0.001) : new THREE.Vector3(1, 0.8, 1);
             const from = (direction instanceof THREE.Vector3 ? direction : home).clone().normalize();
-            const { turn, ground } = standing(up);
+            const { turn, ground: [across, along] } = standing(up);
             model.rotation.set(turn[0], 0, turn[1]);
             model.updateMatrixWorld(true);
             if (selected) placePivot();
-            grid.material.uniforms.xColor.value.set(colours[ground[0]]);
-            grid.material.uniforms.otherColor.value.set(colours[ground[1]]);
+            axes.material.uniforms.xColor.value.set(colours[across]);
+            axes.material.uniforms.otherColor.value.set(colours[along]);
             paint(upAxis.material, up.at(-1));
             model.updateMatrixWorld(true);
             const box = boxOfShown();
@@ -1682,27 +1714,54 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             closer();
             muted = false;
             if (!start) { render(); return; }
-            const to = seen();
+            const end = poseOf(camera, pose);
+            const to = [...seen(), ...end];
             const target = controls.target.clone();
-            const away = camera.position.clone().sub(target);
+            const away = camera.position.distanceTo(target);
             const { zoom } = camera;
-            easing.go(start, to, ([height, ...middle], last) => {
+            // (Exactly there in the end, or it wouldn't count as framed.)
+            const arrive = () => { if (controls.target.distanceTo(target) < radius * 1e-4) { camera.position.add(target).sub(controls.target); controls.target.copy(target); } };
+            // Another way up: the design tips over on its ground, while the view goes where it goes.
+            // Someone who takes hold of the view doesn't stop this.
+            const stands = stance();
+            const tips = poseOf(model, stood).some((value, k) => Math.abs(value - stood[k]) > 1e-9);
+            // (All but at once, as it is a switch and not a way to look around.)
+            const slower = tips ? 0.18 : slowerFor(pose, end);
+            if (tips) {
+                stands.splice(0, 4, ...poseOf(model, stood));
+                muted = true;
+                stand(stood);
+                tipping.go(stood, stands, (numbers, last) => {
+                    stand(numbers);
+                    if (last) arrive();
+                    if (!easing.on) render();
+                }, slower);
+                muted = false;
+            }
+            easing.go(start, to, ([height, x, y, z, ...turned], last) => {
                 const wider = last ? 1 : Math.exp(height - to[0]);
-                if (last) controls.target.copy(target); else controls.target.fromArray(middle);
-                camera.position.copy(away).multiplyScalar(camera.isOrthographicCamera ? 1 : wider).add(controls.target);
+                controls.target.set(x, y, z).applyQuaternion(model.quaternion);
+                setPose(camera, controls.target, away * (camera.isOrthographicCamera ? 1 : wider), turned);
+                if (last) arrive();
+                // (So that someone who takes hold of it on the way goes on from there.)
+                if (last) camera.up.copy(upward); else settleUp(view);
                 if (camera.isOrthographicCamera) camera.zoom = zoom / wider;
                 camera.updateProjectionMatrix();
                 camera.updateMatrixWorld();
                 render();
-            });
+            }, slower);
         }
+        // The first view of all of it.
+        const goHome = () => fit(undefined, UP, true);
         // All of what is shown, from where it is looked at now.
         const refit = (smooth = false) => fit(camera.position.clone().sub(controls.target), camera.up.clone(), smooth);
 
         // What is selected, or else all that is shown, as big as it goes beside the list,
         // from where it is looked at now. A face that was clicked stands for its body.
         const browser = host.querySelector('[data-cad-tree]').parentElement;
+        const fitButton = tools.querySelector('[data-cad-fit]');
         function fitShown() {
+            holdOut(fitButton, () => easing.isSeen);
             const all = everyShown();
             const picked = viewLast && picks.length ? picks.map(({ object }) => object.parent) : whatIsSelected();
             const own = all.filter((object) => object.isMesh && picked.some((one) => isIn(object, one)));
@@ -1739,15 +1798,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // every ten. The fine lines fade out where they'd crowd, and the
         // whole square fades out towards its edge.
         const unitBase = unit === 'in' ? 2.54 : 1;
-        const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+        // Its shader sets `line` and how much of that there is, `alpha`, for a point `p` of the ground.
+        const ground = (uniforms, picture, offset) => new THREE.ShaderMaterial({
             transparent: true, depthWrite: false, side: THREE.DoubleSide,
-            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4,
-            uniforms: {
-                minor: { value: 1 }, major: { value: 10 },
-                minorColor: { value: new THREE.Color() }, majorColor: { value: new THREE.Color() },
-                centre: { value: new THREE.Vector2() }, extent: { value: 1 },
-                xColor: { value: new THREE.Color(colours.x) }, otherColor: { value: new THREE.Color(colours.y) },
-            },
+            polygonOffset: true, ...offset,
+            uniforms,
             vertexShader: `
                 varying vec3 vWorld;
                 void main() {
@@ -1772,33 +1827,65 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 }
                 void main() {
                     vec2 p = vWorld.xz;
+                    vec3 line;
+                    float alpha;
+                    ${picture}
+                    vec2 d = abs(p - centre) / extent;
+                    alpha *= 1.0 - smoothstep(0.7, 1.0, max(d.x, d.y));
+                    if (alpha < 0.01) discard;
+                    gl_FragColor = vec4(line, alpha);
+                    #include <colorspace_fragment>
+                }`,
+        });
+        const placed = { centre: { value: new THREE.Vector2() }, extent: { value: 1 } };
+        const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), ground({
+            minor: { value: 1 }, major: { value: 10 },
+            minorColor: { value: new THREE.Color() }, majorColor: { value: new THREE.Color() },
+            ...placed,
+        }, `
                     float pixel = max(fwidth(p.x), fwidth(p.y));
                     float a = lines(p, minor) * (1.0 - smoothstep(minor * 0.08, minor * 0.25, pixel)) * 0.55;
                     // The ten-step lines fade too where they crowd, as on a
                     // large design seen at a low angle, or they fill in grey.
                     float b = lines(p, major) * (1.0 - smoothstep(major * 0.08, major * 0.25, pixel)) * 0.8;
-                    vec2 d = abs(p - centre) / extent;
-                    float edge = 1.0 - smoothstep(0.7, 1.0, max(d.x, d.y));
-                    // The axes through the origin, a little wider: X along
-                    // world x, and the grid's other axis (Y when Z is up, Z
-                    // when Y is up) along world z.
+                    line = b >= a ? majorColor : minorColor;
+                    alpha = max(a, b);`));
+        // The axes through the origin, a little wider: X along world x, and the
+        // grid's other axis (Y when Z is up, Z when Y is up) along world z. They
+        // go in front of any face that lies on them, from whichever side.
+        const axes = new THREE.Mesh(grid.geometry, ground({
+            xColor: { value: new THREE.Color(colours.x) }, otherColor: { value: new THREE.Color(colours.y) },
+            ...placed,
+        }, `
                     vec2 w = fwidth(p) * 1.5;
                     float onX = 1.0 - min(abs(p.y) / w.y, 1.0);
                     float onOther = 1.0 - min(abs(p.x) / w.x, 1.0);
-                    float axis = max(onX, onOther);
-                    float alpha = max(max(a, b), axis) * edge;
-                    if (alpha < 0.01) discard;
-                    vec3 line = b >= a ? majorColor : minorColor;
-                    if (axis > 0.0) line = mix(line, onX >= onOther ? xColor : otherColor, axis);
-                    gl_FragColor = vec4(line, alpha);
-                    #include <colorspace_fragment>
-                }`,
-        }));
+                    line = onX >= onOther ? xColor : otherColor;
+                    alpha = max(onX, onOther);`, { polygonOffsetFactor: -3, polygonOffsetUnits: -32 }));
+        axes.renderOrder = -0.75;
+        grid.add(axes);
+        // The bottom of a design often lies on the ground. The grid goes well behind it from above,
+        // and well in front from below, where it would be hidden: with only a little between them,
+        // the two take turns to show as the view moves.
+        grid.onBeforeRender = (_renderer, _scene, eye) => {
+            const fromBelow = (eye.isOrthographicCamera ? eye.matrixWorld.elements[9] : eye.matrixWorld.elements[13]) < 0;
+            grid.material.polygonOffsetFactor = fromBelow ? -3 : 3;
+            grid.material.polygonOffsetUnits = fromBelow ? -32 : 32;
+        };
         grid.renderOrder = -1;
         three.add(grid);
         // The origin point at the middle of the axes.
-        const originDot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]),
-            paint(new THREE.PointsMaterial({ size: 7, sizeAttenuation: false }), 'origin'));
+        const disc = paint(new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, transparent: true }), 'origin');
+        // (Nearer by twice its width, as the ground is often seen from low down.)
+        disc.onBeforeCompile = (shader) => {
+            comeNearer(shader, 16);
+            shader.fragmentShader = shader.fragmentShader.replace('#include <map_particle_fragment>', `
+                diffuseColor.a *= clamp((0.5 - length(gl_PointCoord - 0.5)) / fwidth(gl_PointCoord.x), 0.0, 1.0);
+                if (diffuseColor.a == 0.0) discard;`);
+        };
+        const originDot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3()]), disc);
+        // Over the grid, and behind bodies that are seen through.
+        originDot.renderOrder = -0.5;
         three.add(originDot);
         // The up axis, standing up from the origin.
         const upAxis = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
@@ -1817,6 +1904,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const extent = Math.max(major, Math.ceil((Math.max(size.x, size.z) * 0.75 + major * 0.5) / major) * major);
             const x = Math.round(centre.x / minorStep) * minorStep;
             const z = Math.round(centre.z / minorStep) * minorStep;
+            layGrid(x, z, extent);
+        }
+        function layGrid(x, z, extent) {
             grid.position.set(x, 0, z);
             grid.scale.setScalar(extent);
             grid.material.uniforms.centre.value.set(x, z);
@@ -1881,10 +1971,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 b.addEventListener('click', (event) => turning.step(way, stepOf(event)));
                 return b;
             });
-        cubeBox.append(cubeRenderer.domElement, homeButton, ...turnButtons);
+        // (The picture is bigger than this, and not in the way of what is beside the cube.)
+        const cubeHold = el('div', 'cad-cube-hold');
+        cubeBox.append(cubeRenderer.domElement, cubeHold, homeButton, ...turnButtons);
         stage.append(cubeBox);
         const cubeScene = new THREE.Scene();
-        const cubeCamera = new THREE.OrthographicCamera(-2.15, 2.15, 2.15, -2.15, 0.1, 10);
+        const cubeCamera = new THREE.OrthographicCamera(-REACH, REACH, REACH, -REACH, 0.1, 10);
         const shape = cubeShape();
         const cubeGeometry = new THREE.BufferGeometry();
         cubeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(shape.positions, 3));
@@ -1926,10 +2018,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         for (const [axis, color, letter] of [[new THREE.Vector3(1, 0, 0), 'x', 'X'],
             [new THREE.Vector3(0, 1, 0), 'y', 'Y'], [new THREE.Vector3(0, 0, 1), 'z', 'Z']]) {
             const material = paint(new THREE.MeshBasicMaterial(), color);
-            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.7, 8), material);
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, TRIAD.tip - 0.3, 8), material);
             const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.34, 12), material);
-            shaft.position.y = 1.35;
-            tip.position.y = 2.85;
+            shaft.position.y = (TRIAD.tip - 0.3) / 2;
+            tip.position.y = TRIAD.tip - 0.17;
             const arm = new THREE.Group();
             arm.add(shaft, tip);
             arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
@@ -1939,7 +2031,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             map.colorSpace = THREE.SRGBColorSpace;
             const label = new THREE.Sprite(paint(new THREE.SpriteMaterial({ map, depthTest: false }), color));
             label.scale.setScalar(0.5);
-            label.position.copy(axis).multiplyScalar(3.3);
+            label.position.copy(axis).multiplyScalar(TRIAD.letter);
             triad.add(arm, label);
             letters.push({ letter, canvas, map });
         }
@@ -1951,7 +2043,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             cubeLight.position.copy(cubeCamera.position).addScaledVector(cubeCamera.up, 2);
             triad.quaternion.copy(model.quaternion);
             // On the round edges, which are that much further in than sharp ones.
-            triad.position.setScalar(ROUND * (1 - Math.SQRT1_2) - 1).applyQuaternion(model.quaternion);
+            triad.position.setScalar(TRIAD.start).applyQuaternion(model.quaternion);
             cubeRenderer.render(cubeScene, cubeCamera);
         });
 
@@ -1983,14 +2075,14 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         }
         paintCube();
         theme.watch(() => {
+            tipping.finish();
             theme.repaint(three);
             theme.repaint(cubeScene);
             paintCube();
             gaps.repaint();
-            const grids = grid.material.uniforms;
-            const { ground } = standing(up);
-            grids.xColor.value.set(colours[ground[0]]);
-            grids.otherColor.value.set(colours[ground[1]]);
+            const { ground: [across, along] } = standing(up);
+            axes.material.uniforms.xColor.value.set(colours[across]);
+            axes.material.uniforms.otherColor.value.set(colours[along]);
             paintAnalysis();
             if (dressing) dress();
             render();
@@ -2016,12 +2108,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         }
 
         let cubeDown = null;
-        const canvasOfCube = cubeRenderer.domElement;
-        canvasOfCube.addEventListener('pointerdown', (event) => {
+        cubeHold.addEventListener('pointerdown', (event) => {
             cubeDown = { x: event.clientX, y: event.clientY, dragged: false, drag: turning.grab() };
-            canvasOfCube.setPointerCapture(event.pointerId);
+            cubeHold.setPointerCapture(event.pointerId);
         });
-        canvasOfCube.addEventListener('pointermove', (event) => {
+        cubeHold.addEventListener('pointermove', (event) => {
             if (!cubeDown) { showHover(cubeRegion(event)); return; }
             const dx = event.clientX - cubeDown.x;
             const dy = event.clientY - cubeDown.y;
@@ -2032,7 +2123,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             hover.visible = false;
             cubeDown.drag(dx, dy, 0.012, event.altKey);
         });
-        canvasOfCube.addEventListener('pointerup', (event) => {
+        cubeHold.addEventListener('pointerup', (event) => {
             const down = cubeDown;
             cubeDown = null;
             if (down && !down.dragged) {
@@ -2040,9 +2131,9 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 if (region) lookFrom(region);
             }
         });
-        canvasOfCube.addEventListener('pointercancel', () => { cubeDown = null; });
-        canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
-        homeButton.addEventListener('click', () => fit());
+        cubeHold.addEventListener('pointercancel', () => { cubeDown = null; });
+        cubeHold.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
+        homeButton.addEventListener('click', goHome);
         // Turns the camera to look from the given direction (the view's,
         // with up as up), keeping its distance, in a short animation.
         function lookFrom(direction) {
@@ -2068,6 +2159,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             const from = camera;
             const to = ortho ? orthographic : perspective;
             relabel(projectionButton, ortho ? 'Orthographic' : 'Perspective');
+            morph(projectionButton, ortho ? icons.tools.projection : icons.tools.perspective, SWITCH);
             if (from === to) return;
             turning.stop();
             easing.finish();
@@ -2084,17 +2176,34 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             to.near = from.near;
             to.far = Math.max(from.far, offset.length() * 20);
             to.updateProjectionMatrix();
+            // (Before anything draws it.)
+            bent ??= ortho ? 1 : 0;
             camera = to;
             controls.object = camera;
             gizmo.camera = camera;
             controls.update();
-            render();
+            bendTo(ortho ? 0 : 1);
+        }
+        // Draws it with more perspective or less until it is there, as the button's icon turns.
+        let bending = 0;
+        function bendTo(end) {
+            const start = bent;
+            const id = ++bending;
+            const began = performance.now();
+            const frame = () => {
+                if (id !== bending || stop.signal.aborted) return;
+                const t = stillness.matches ? 1 : Math.min(1, (performance.now() - began) / SWITCH);
+                bent = t < 1 ? start + (end - start) * paced(t) : null;
+                render();
+                if (t < 1) requestAnimationFrame(frame);
+            };
+            frame();
         }
         projectionButton.addEventListener('click', () => setProjection(!camera.isOrthographicCamera));
         setProjection(true);
 
-        tools.querySelector('[data-cad-fit]').addEventListener('click', fitShown);
-        upButton.addEventListener('click', () => { up = ways[(ways.indexOf(up) + 1) % ways.length]; fit(); });
+        fitButton.addEventListener('click', fitShown);
+        upButton.addEventListener('click', () => { tip(upButton); up = ways[(ways.indexOf(up) + 1) % ways.length]; fit(undefined, UP, true); });
         tools.querySelectorAll('[data-cad-scene]').forEach((b) => { b.hidden = false; });
         tools.querySelector('[data-cad-export-menu]').parentElement.hidden = !canExport;
 
@@ -3139,10 +3248,11 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
 
         // The cube is drawn as big as the page has the rest (`--cad-scale`).
         let cubeSize = 0;
+        const CUBE = 168;
         function resize() {
             const scale = Number.parseFloat(getComputedStyle(stage).getPropertyValue('--cad-scale')) || 1;
-            if (cubeSize !== Math.round(104 * scale)) {
-                cubeSize = Math.round(104 * scale);
+            if (cubeSize !== Math.round(CUBE * scale)) {
+                cubeSize = Math.round(CUBE * scale);
                 cubeRenderer.setSize(cubeSize, cubeSize);
             }
             const width = stage.clientWidth;

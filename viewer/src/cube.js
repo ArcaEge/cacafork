@@ -6,6 +6,13 @@ export const SIDES = ['Right', 'Left', 'Top', 'Bottom', 'Front', 'Back'];
 /** How round its edges are, where it reaches from -1 to 1. The sides are flat up to there. */
 export const ROUND = 0.3;
 
+/** Where the design's axes start, on its round corner, and how far along them their arrows
+    and letters are. */
+export const TRIAD = { start: ROUND * (1 - Math.SQRT1_2) - 1, tip: 2.87, letter: 3.15 };
+/** How far from its middle the view of it goes, which has room for all of it however it is
+    turned. */
+export const REACH = 3.44;
+
 // A plain font at its normal width, whatever the page has. A narrow one is hard to read on a
 // side that is seen from an angle, which makes it narrower still.
 const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';

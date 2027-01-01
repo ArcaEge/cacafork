@@ -3,6 +3,8 @@ import { layerColour } from './colours.js';
 import { compileBoard, compileHoles, compileItems } from './compile.js';
 import { selectionFilter } from './filter.js';
 import { gridOf } from './grid.js';
+import { growing } from '../grow.js';
+import { holdOut, moveEye } from '../icon-motion.js';
 import { viewKeys } from './keys.js';
 import { layerTitle, listOrder, nextCopper } from './layers.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
@@ -69,6 +71,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         panel.setAttribute('aria-label', label);
         panel.hidden = true;
         panels.append(panel);
+        growing(panel, { signal });
         return panel;
     });
     host.append(canvas, side, panels);
@@ -275,7 +278,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
             const row = el('li', 'cad-node is-leaf');
             const line = el('div', 'cad-row cad-board-layer');
             const bulb = button('cad-bulb', icons.tree.bulb, '');
-            bulb.addEventListener('click', () => { visible = visible.map((on, i) => (i === k ? !on : on)); sync(); });
+            bulb.addEventListener('click', () => { visible = visible.map((on, i) => (i === k ? !on : on)); moveEye(bulb, sync); });
             const swatch = el('span', 'cad-swatch');
             const words = el('button', 'cad-name cad-board-only', name);
             words.type = 'button';
@@ -397,7 +400,8 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
     const fit = el('button', 'cad-tool', 'Fit');
     fit.type = 'button';
     fit.title = 'Fit the board to the view (F)';
-    fit.addEventListener('click', () => ground.fit(true));
+    const fitAll = () => { ground.fit(true); holdOut(fit, ground.isEasing); };
+    fit.addEventListener('click', fitAll);
     tools.push(decorate(fit, icons.tools.fit));
 
     if (sides.top) see('top');
@@ -439,7 +443,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
                 ...(nextWay && { H: ['Inactive layers: normal, dim or hide', nextWay] }),
             },
         },
-        viewKeys(ground, grid, ['Fit the view', () => ground.fit(true)]),
+        viewKeys(ground, grid, fitAll),
         {
             title: 'Nets',
             keys: {

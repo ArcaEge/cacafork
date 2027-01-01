@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { boxCorners, framing } from '../viewer/src/framing.js';
+import { bend, boxCorners, framing, poseOf, setPose, slowerFor } from '../viewer/src/framing.js';
 
 const near = (a, b, by = 1e-6) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 const slope = Math.tan(THREE.MathUtils.degToRad(20));
@@ -47,4 +47,55 @@ test('a small part comes closer than the whole, and something flat seen edge on 
     const flat = framing(camera, boxCorners([boxOf([0, 0, 50], [0, 0, 0])]), { aspect: 1.5, slope });
     assert.ok(flat.half > 1 && Number.isFinite(flat.distance));
     assert.equal(framing(camera, [], { aspect: 1, slope }), null);
+});
+
+test('a view bends from one projection into the other, with its middle as big all the way', () => {
+    const target = new THREE.Vector3(3, -2, 5);
+    const [half, aspect] = [4, 1.5];
+    const perspective = new THREE.PerspectiveCamera(40, aspect, 0.01, 200);
+    const orthographic = new THREE.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.01, 200);
+    for (const camera of [perspective, orthographic]) {
+        camera.position.set(1, 0.8, 1).setLength(half / slope).add(target);
+        camera.lookAt(target);
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+    }
+    const inView = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(perspective.quaternion).add(target);
+    const at = (camera, ...place) => inView(...place).project(camera);
+    for (const camera of [perspective, orthographic]) {
+        const lens = new THREE.PerspectiveCamera();
+        for (const share of [1, 0.5, 0.01]) {
+            bend(lens, camera, target, { half, slope: slope * share, aspect });
+            near(at(lens, 2, 3, 0).distanceTo(at(camera, 2, 3, 0).setZ(at(lens, 2, 3, 0).z)), 0);
+            for (const depth of [-20, 8]) assert.ok(Math.abs(at(lens, 1, 1, depth).z) < 1);
+        }
+        // All of the perspective is there at first, and next to none of it at the end.
+        const [much, little] = [bend(new THREE.PerspectiveCamera(), camera, target, { half, slope, aspect }), lens];
+        near(at(much, 2, 3, -6).x, at(perspective, 2, 3, -6).x);
+        near(at(much, 2, 3, -6).y, at(perspective, 2, 3, -6).y);
+        near(at(little, 2, 3, -6).x, at(orthographic, 2, 3, -6).x, 0.01);
+    }
+});
+
+test('a view turns to another by the short way round, and is then just there', () => {
+    const [camera, other] = [new THREE.PerspectiveCamera(), new THREE.PerspectiveCamera()];
+    const target = new THREE.Vector3(1, 2, 3);
+    camera.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4);
+    other.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 2);
+    for (const sign of [1, -1]) {
+        const from = poseOf(camera).map((value) => value * sign);
+        const to = poseOf(other, from);
+        setPose(camera, target, 10, from.map((value, k) => (value + to[k]) / 2));
+        assert.ok(camera.quaternion.angleTo(other.quaternion) - 0.8 < 1e-6);
+        assert.ok(Math.abs(camera.position.distanceTo(target) - 10) < 1e-9);
+        setPose(camera, target, 10, to);
+        assert.ok(camera.quaternion.angleTo(other.quaternion) < 1e-6);
+        // It looks at the target.
+        const ahead = new THREE.Vector3(0, 0, -10).applyQuaternion(camera.quaternion).add(camera.position);
+        assert.ok(ahead.distanceTo(target) < 1e-9);
+        camera.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.4);
+    }
+    const still = poseOf(camera);
+    assert.ok(Math.abs(slowerFor(still, still) - 1) < 1e-6);
+    assert.ok(slowerFor(still, poseOf(other)) > 1.4);
 });

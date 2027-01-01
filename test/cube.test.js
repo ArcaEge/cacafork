@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cubeShape, drawSide, regionAt, ROUND, SIDES } from '../viewer/src/cube.js';
+import { TRIAD, cubeShape, drawSide, REACH, regionAt, ROUND, SIDES } from '../viewer/src/cube.js';
 
 const COLOURS = { cube: '#111111', cubeTop: '#222222', cubeRim: '#333333', cubeText: '#444444' };
 
@@ -87,4 +87,13 @@ test('a picture on a side is the right way up, and not mirrored', () => {
     assert.deepEqual(spot('Left', 1, 1), [-1, 1, 1]);
     assert.deepEqual(spot('Top', 1, 1), [1, 1, -1]);
     assert.deepEqual(spot('Bottom', 1, 1), [1, -1, 1]);
+});
+
+test('nothing of it goes past the view, however it is turned', () => {
+    const { positions } = cubeShape();
+    for (let n = 0; n < positions.length; n += 3) assert.ok(Math.hypot(...positions.slice(n, n + 3)) < REACH);
+    // The corners of a letter, which always faces the view, as far as it is drawn on.
+    const letter = Math.hypot(TRIAD.start + TRIAD.letter, TRIAD.start, TRIAD.start);
+    assert.ok(letter + Math.hypot(0.19, 0.19) < REACH);
+    assert.ok(TRIAD.start + TRIAD.tip < TRIAD.start + TRIAD.letter);
 });

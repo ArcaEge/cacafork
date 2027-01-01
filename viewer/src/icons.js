@@ -12,6 +12,8 @@ const hot = (d) => `<path class="cad-i-hot" d="${d}"/>`;
 const way = (d) => `<path class="cad-i-way" d="${d}"/>`;
 const axis = (d) => `<path class="cad-i-axis" d="${d}"/>`;
 const line = (d, extra = '') => SVG(`<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>${extra}`);
+// What fills an icon in while its button is on (viewer.css).
+const filling = (d) => `<path class="cad-key-fill" d="${d}"/>`;
 const ring = (r, extra = '') => `<circle cx="8" cy="8" r="${r}" fill="none" stroke="currentColor" stroke-width="1.3"/>${extra}`;
 
 // One for each kind of step unc names.
@@ -62,7 +64,7 @@ const tree = {
     turn: SVG('<path d="M8 3.5 13 11H3z" fill="currentColor"/>'),
     // Clockwise, on the circle round the view cube that the arrows are on, with a wider line
     // that can't be seen to press. The other way round is its mirror image.
-    roll: '<svg viewBox="0 0 24 22" width="24" height="22" aria-hidden="true"><path d="M4 7.7A54 54 0 0 1 18.1 16.9" fill="none" stroke="transparent" stroke-width="14"/><path d="M4 7.7A54 54 0 0 1 18.1 16.9M17.7 12.3L18.1 16.9 13.5 16.9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    roll: '<svg viewBox="0 0 24 22" width="24" height="22" aria-hidden="true"><path d="M4.4 7.2A60 60 0 0 1 19.4 16.7" fill="none" stroke="transparent" stroke-width="14"/><path d="M4.4 7.2A60 60 0 0 1 19.4 16.7M18.8 12.2L19.4 16.7 14.8 16.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 // A cube, for the ways to draw a body: its outline, the edges in front, and its three faces, each as see-through as said.
@@ -72,13 +74,13 @@ const faces = (...shades) => ['M8 1.8 13.5 4.9 8 8 2.5 4.9z', 'M2.5 4.9 8 8v6.2l
 const drawn = (d, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" ${extra}/>`;
 
 // The ways to draw one are the same pieces, so that one can turn into the next (see
-// morph() in dom.js): how solid each face is, the outline and the edges in front, and how
+// icon-motion.js): how solid each face is, the outline and the edges in front, and how
 // the edges behind are dashed. All of those start in the middle, and are less than 7 long.
 const EDGES = { front: ['M8 8 2.5 4.9', 'M8 8l5.5-3.1', 'M8 8v6.2'], behind: ['M8 8l-5.5 3.1', 'M8 8l5.5 3.1', 'M8 8V1.8'] };
 const edge = (d, dashes, extra = '') => drawn(d, `stroke-dasharray="${dashes}" opacity="${dashes === NONE ? 0 : 1}"${extra}`);
 const [NONE, ALL, DASHED] = ['0 7', '7 0', '1.6 1.4'];
-const cubeOf = (shades, outline, front, behind) => SVG(`<g class="cad-i-cube">${faces(...shades)}${drawn(CUBE.outline, `opacity="${outline}"`)}${
-    EDGES.front.map((d) => edge(d, front, ' stroke-linecap="round"')).join('')}${EDGES.behind.map((d) => edge(d, behind)).join('')}</g>`);
+const cubeOf = (shades, outline, front, behind) => SVG(`${faces(...shades)}${drawn(CUBE.outline, `opacity="${outline}"`)}${
+    EDGES.front.map((d) => edge(d, front, ' stroke-linecap="round"')).join('')}${EDGES.behind.map((d) => edge(d, behind)).join('')}`);
 
 // A stack of layers, with the top one filled and those under it as solid as said.
 const layers = (under) => SVG(`<path d="M8 2l6 3-6 3-6-3z" fill="currentColor" fill-opacity=".45"/>${drawn('M8 2l6 3-6 3-6-3z', 'stroke-linecap="round"')}${under ? drawn('M2 8l6 3 6-3M2 11l6 3 6-3', `stroke-linecap="round" opacity="${under}"`) : ''}`);
@@ -93,11 +95,14 @@ const tools = {
     isolate: SVG(ring(4.5, '<circle cx="8" cy="8" r="1.5" fill="currentColor"/>') + '<path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),
     reset: line('M3 3.5v3.5h3.5M3.4 7a5 5 0 1 1 .9 4.3'),
     fit: line('M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10'),
-    projection: line('M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6'),
+    // A cube without perspective and with it, its near edge the longest. They are drawn alike, so
+    // that one turns into the other.
+    projection: line('M8 2 13.5 5 13.5 11 8 14 2.5 11 2.5 5zM2.5 5 8 8 13.5 5M8 8 8 14'),
+    perspective: line('M8 2 13.6 4.3 12.8 10.3 8 14 3.2 10.3 2.4 4.3zM2.4 4.3 8 7.5 13.6 4.3M8 7.5 8 14'),
     up: line('M8 13.5v-11M4.5 6 8 2.5 11.5 6'),
-    export: line('M5.2 6.5H3v7h10v-7h-2.2M8 10V2M5.2 4.6 8 1.8l2.8 2.8'),
+    export: line('M5.2 6.5H3v7h10v-7h-2.2M8 10V2M5.2 4.6 8 1.8l2.8 2.8', filling('M3 6.5h3V10a2 2 0 0 0 4 0V6.5h3v7H3z')),
     // A microscope.
-    inspect: line('M6.2 2.2 9 3.3 7 8.6 4.2 7.5zM8.6 4.6a4.6 4.6 0 0 1-.6 8.9M3 13.5h10.5M3.5 10.5h4'),
+    inspect: line('M6.2 2.2 9 3.3 7 8.6 4.2 7.5zM8.6 4.6a4.6 4.6 0 0 1-.6 8.9M3 13.5h10.5M3.5 10.5h4', filling('M6.2 2.2 9 3.3 7 8.6 4.2 7.5zM8.6 4.6a4.6 4.6 0 0 1-.6 8.9h3.6a5.6 5.6 0 0 0-3-8.9z')),
     full: line('M2.5 6V2.5H6M2.5 2.5 6 6M10 2.5h3.5V6M13.5 2.5 10 6M13.5 10v3.5H10M13.5 13.5 10 10M6 13.5H2.5V10M2.5 13.5 6 10'),
     exit: line('M6 2.5V6H2.5M6 6 2.5 2.5M10 2.5V6h3.5M10 6l3.5-3.5M10 13.5V10h3.5M10 10l3.5 3.5M6 13.5V10H2.5M6 10l-3.5 3.5'),
     section: line('M2.5 3.5h11v9h-11zM2.5 12.5 8 7M5.5 12.5 8 10M2.5 9 8 3.5M8 1.5v13'),
@@ -181,5 +186,8 @@ const exports = {
 };
 
 export function iconSet(own = {}) {
-    return Object.fromEntries(Object.entries({ steps, tree, tools, play, files, exports }).map(([group, set]) => [group, { ...set, ...own[group] }]));
+    const all = Object.fromEntries(Object.entries({ steps, tree, tools, play, files, exports }).map(([group, set]) => [group, { ...set, ...own[group] }]));
+    // (A page that has one for both keeps it.)
+    if (own.tools?.projection && !own.tools.perspective) all.tools.perspective = own.tools.projection;
+    return all;
 }

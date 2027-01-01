@@ -31,7 +31,8 @@ const zip = (name, files) => file(name, zipOf(Object.fromEntries(Object.entries(
 const picture = (page, name) => page.screenshot({ path: `${PICTURES}/${name}.png` });
 const summary = (page) => page.locator('.cad-file-summary').textContent();
 const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
-const panel = (page) => page.getByRole('dialog', { name: 'Selected' }).filter({ visible: true });
+// (One that is fading out is closed already.)
+const panel = (page) => page.locator('[role="dialog"][aria-label="Selected"]:not([hidden])').filter({ visible: true });
 
 // Until the view that shows has been drawn, and its picture has settled.
 async function drawn(page) {

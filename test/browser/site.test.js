@@ -713,7 +713,7 @@ describe('the look', () => {
             const node = document.querySelector(selector);
             return selector === '.cad-tools .cad-tool' ? Number.parseFloat(getComputedStyle(node).fontSize) : node.getBoundingClientRect().height;
         }));
-        assert.deepEqual(sizes, [15, 30, 160, 130, 27.5]);
+        assert.deepEqual(sizes, [15, 30, 160, 210, 27.5]);
         assert.equal(await page.evaluate(() => {
             const tools = [...document.querySelectorAll('.cad-tools > *')].filter((node) => node.offsetParent);
             return new Set(tools.map((node) => Math.round(node.getBoundingClientRect().top))).size;
@@ -757,7 +757,7 @@ describe('the look', () => {
                 for (let k = 0; k < 3; k++) await new Promise(requestAnimationFrame);
                 const boxes = (which) => [...document.querySelectorAll(which)].filter((node) => node.offsetParent).map((node) => node.getBoundingClientRect());
                 const tools = boxes('.cad-tools .cad-tool');
-                const cube = boxes('.cad-cube-home, .cad-cube-turn, .cad-cube canvas');
+                const cube = boxes('.cad-cube-home, .cad-cube-turn, .cad-cube-hold');
                 return [new Set(tools.map(({ top }) => Math.round(top))).size,
                     tools.filter((tool) => cube.some((one) => tool.bottom > one.top && one.bottom > tool.top && tool.right > one.left && one.right > tool.left)).length];
             });
@@ -838,6 +838,27 @@ describe('the look', () => {
         assert.equal(await section.isVisible(), true);
         await page.context().close();
     });
+    test('a dialog too tall for its place scrolls under its title', async () => {
+        const page = await visit(home, { viewport: { width: 1000, height: 420 } });
+        await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
+        await drawn(page);
+        await page.keyboard.press('Shift+?');
+        const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        await list.waitFor();
+        await page.waitForTimeout(300);
+        const look = () => list.evaluate((panel) => {
+            const [head, body] = ['head', 'body'].map((name) => panel.querySelector(`.cad-dialog-${name}`));
+            return { top: head.getBoundingClientRect().top, own: panel.scrollTop, inside: body.scrollTop, wide: body.scrollWidth > body.clientWidth };
+        });
+        const before_ = await look();
+        // (It has the keyboard, so the keys scroll it.)
+        await page.keyboard.press('PageDown');
+        await page.waitForTimeout(500);
+        const after_ = await look();
+        assert.ok(after_.inside > 0);
+        assert.deepEqual([after_.top, after_.own, after_.wide], [before_.top, 0, false]);
+        await page.context().close();
+    });
     test('a drag with Shift selects bodies with a box, by what is inside or by what it touches', async () => {
         const page = await visit();
         await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
@@ -859,6 +880,21 @@ describe('the look', () => {
         assert.equal(await chosen(), 0);
         await drag([x + 15, y - 15], [x - 15, y + 15], true);
         assert.equal(await chosen(), 1);
+        await page.context().close();
+    });
+    test('orthographic turns into perspective, and back into the very same view', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', file('box.stl', stlBox([10, 20, 30])));
+        await drawn(page);
+        const canvas = page.locator('.cad-stage > canvas');
+        const before = await canvas.screenshot();
+        await page.getByRole('button', { name: 'Orthographic' }).click();
+        await page.waitForTimeout(700);
+        const after = await canvas.screenshot();
+        assert.notDeepEqual(after, before);
+        await page.getByRole('button', { name: 'Perspective' }).click();
+        await page.waitForTimeout(700);
+        assert.deepEqual(await canvas.screenshot(), before);
         await page.context().close();
     });
     test('F fits the view and leaves it turned as it was, and Display has the icon of its style', async () => {
@@ -883,7 +919,8 @@ describe('the look', () => {
         const wireframe = page.getByRole('menuitemradio', { name: 'Wireframe' });
         const icon = await wireframe.locator('.cad-icon').innerHTML();
         await wireframe.click();
-        assert.equal(await display.locator('.cad-icon').innerHTML(), icon);
+        // (It takes a moment to turn into it.)
+        await page.waitForFunction((is) => [...document.querySelectorAll('.cad-tool .cad-icon')].some((one) => one.innerHTML === is), icon);
         await page.context().close();
     });
     test('the history note floats in the corner and moves nothing', async () => {
@@ -1112,7 +1149,8 @@ describe('the look', () => {
         }, (await page.locator('#now canvas').first().screenshot()).toString('base64'));
         const seen = [];
         for (let k = 0; k < 4; k++) {
-            await page.waitForTimeout(300);
+            // (It tips over, and that takes a moment.)
+            await page.waitForTimeout(800);
             seen.push([await button.textContent(), await lower()]);
             await button.click();
         }
@@ -1787,7 +1825,7 @@ describe('the viewer', () => {
         await page.keyboard.press('v');
         const clicked = page.locator('.cad-row.is-selected .cad-bulb');
         assert.equal(await clicked.getAttribute('aria-pressed'), 'false');
-        assert.equal(await page.locator('[data-cad-measure-panel]').isVisible(), false);
+        await page.locator('[data-cad-measure-panel]').waitFor({ state: 'hidden' });
         await page.keyboard.press('v');
         assert.equal(await clicked.getAttribute('aria-pressed'), 'true');
         await page.keyboard.press('Escape');

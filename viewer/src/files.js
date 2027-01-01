@@ -1,5 +1,6 @@
 import { boardFiles, boardOf, isBoardFile, modelFinder } from './boards/files.js';
 import { el, showText } from './dom.js';
+import { foldable } from './fold.js';
 import { filesSidebar } from './files-sidebar.js';
 import { iconSet } from './icons.js';
 import { kritaPicture } from './krita.js';
@@ -482,6 +483,7 @@ export function mountFiles(host, collection, options = {}) {
             if (archive && archive.size !== null) head.append(el('span', 'cad-files-size', sizeText(archive.size)));
             const children = el('ul', 'cad-files-children');
             details.append(head, children);
+            foldable(details);
             item.append(details);
             into.append(item);
             const here = [...path, name];
@@ -500,7 +502,11 @@ export function mountFiles(host, collection, options = {}) {
             const fill = () => { if (!children.firstChild) render(folder.folders.get(name), children, here, top); };
             folders.set(here.join('/'), () => { fill(); details.open = true; });
             if (details.open || entries.length <= MANY) fill();
-            else details.addEventListener('toggle', fill, { once: true });
+            else {
+                details.addEventListener('toggle', fill, { once: true });
+                // (Pressed, it has to be in there before it slides open.)
+                head.addEventListener('click', fill, { once: true, capture: true });
+            }
         }
         for (const entry of folder.files.sort((a, b) => byName(a.name, b.name))) {
             const item = el('li', 'cad-files-node');

@@ -2,6 +2,8 @@ import { decorate, el } from '../dom.js';
 import { caretOf, unfold } from '../tree.js';
 import { compileSheet } from './compile.js';
 import { gridOf } from './grid.js';
+import { growing } from '../grow.js';
+import { holdOut } from '../icon-motion.js';
 import { viewKeys } from './keys.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, plural, ruler, searchList, tabbed, toggle } from './parts.js';
@@ -46,6 +48,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
         panel.setAttribute('aria-label', label);
         panel.hidden = true;
         panels.append(panel);
+        growing(panel, { signal });
         return panel;
     });
     host.append(canvas, side, panels);
@@ -226,7 +229,8 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
     };
     const up = plain('Sheet above', 'Go to the sheet this one is placed on (Alt+Up)', icons.tools.up, () => open(sheets[at].parent));
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
-    const fit = plain('Fit', 'Fit the sheet to the view (F)', icons.tools.fit, () => ground.fit(true));
+    const fit = plain('Fit', 'Fit the sheet to the view (F)', icons.tools.fit, () => fitAll());
+    const fitAll = () => { ground.fit(true); holdOut(fit, ground.isEasing); };
     open(0);
 
     // ---- the keys ----
@@ -257,7 +261,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
                 'Alt+Backspace': ['Sheet above', goUp],
             },
         }] : []),
-        viewKeys(ground, grid, ['Fit what is drawn, without the page', () => ground.zoomTo(drawnBounds(), 0.05)]),
+        viewKeys(ground, grid, fitAll, ['Fit what is drawn, without the page', () => ground.zoomTo(drawnBounds(), 0.05)]),
         { title: 'Nets', keys: { '`': ['Light up the net under the pointer', light], '~': ['Let go of what is lit up', () => choose(null)] } },
     ];
 

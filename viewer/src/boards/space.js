@@ -38,6 +38,8 @@ export function space(canvas, { look, side, click, signal }) {
     let settle = 0;
     let drawMs = 0;
     let ease = 0;
+    // How much of the way that has left.
+    let toGo = 0;
     let moving = false;
     // Still showing the whole design as fitted, so a resize fits it again rather
     // than keeping the old pan.
@@ -116,10 +118,11 @@ export function space(canvas, { look, side, click, signal }) {
         if (isSlow()) look().surface.keepFrame();
     }
 
+    const stopEasing = () => { cancelAnimationFrame(ease); ease = 0; };
     // Glides to a view: the zoom changes evenly and the middle of the screen moves
     // with it, slowing towards the end.
     function easeTo(target) {
-        cancelAnimationFrame(ease);
+        stopEasing();
         const from = view;
         const { width, height } = look().surface;
         if (!from || from.flipped !== target.flipped || matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -131,6 +134,7 @@ export function space(canvas, { look, side, click, signal }) {
         const middle = (v) => ({ x: (width / 2 - v.panX) / v.zoom, y: (height / 2 - v.panY) / v.zoom });
         const a = middle(from);
         const b = middle(target);
+        toGo = 1;
         startGesture();
         const start = performance.now();
         const step = (now) => {
@@ -142,7 +146,8 @@ export function space(canvas, { look, side, click, signal }) {
             view = { zoom, panX: width / 2 - x * zoom, panY: height / 2 - y * zoom, flipped: target.flipped };
             paint(true);
             settleLater();
-            if (t < 1) ease = requestAnimationFrame(step);
+            toGo = 1 - e;
+            ease = t < 1 ? requestAnimationFrame(step) : 0;
         };
         ease = requestAnimationFrame(step);
     }
@@ -154,7 +159,7 @@ export function space(canvas, { look, side, click, signal }) {
         const target = fitView(bounds, surface.width, surface.height, flipped, 0.05, beside);
         if (smooth) easeTo(target);
         else {
-            cancelAnimationFrame(ease);
+            stopEasing();
             view = target;
             request();
         }
@@ -163,7 +168,7 @@ export function space(canvas, { look, side, click, signal }) {
 
     function zoomAt(sx, sy, factor) {
         if (!view) return;
-        cancelAnimationFrame(ease);
+        stopEasing();
         startGesture();
         const zoom = Math.max(1e-3, Math.min(1e5, view.zoom * factor));
         const real = zoom / view.zoom;
@@ -174,7 +179,7 @@ export function space(canvas, { look, side, click, signal }) {
 
     function panBy(dx, dy) {
         if (!view) return;
-        cancelAnimationFrame(ease);
+        stopEasing();
         startGesture();
         view = { ...view, panX: view.panX + (view.flipped ? -dx : dx), panY: view.panY + dy };
         request(true);
@@ -228,7 +233,7 @@ export function space(canvas, { look, side, click, signal }) {
     const listObserver = new ResizeObserver(() => {
         if (!view || !fitted || !canvas.clientWidth || left() === beside) return;
         const { surface, bounds, flipped } = look();
-        cancelAnimationFrame(ease);
+        stopEasing();
         startGesture();
         beside = left();
         view = fitView(bounds, surface.width, surface.height, flipped, 0.05, beside);
@@ -313,6 +318,9 @@ export function space(canvas, { look, side, click, signal }) {
         ...keys,
         request,
         fit,
+        // Whether it is on its way to a view by itself, as far as anyone sees: the last of it
+        // is too slow for that.
+        isEasing: () => ease !== 0 && toGo > 0.03,
         zoomTo,
         // A new surface on the same canvas, such as another sheet's.
         renew() {

@@ -44,3 +44,46 @@ export function boxCorners(objects) {
     }
     return out;
 }
+
+/**
+ * Which way a camera is turned, in numbers that it can ease to from `from`, which are another's:
+ * of the two ways to write it, the one that is the short way round.
+ */
+export function poseOf({ quaternion }, from = null) {
+    const pose = quaternion.toArray();
+    return from && pose.reduce((sum, value, k) => sum + value * from[k], 0) < 0 ? pose.map((value) => -value) : pose;
+}
+
+/** Puts a camera `far` from `target`, turned as those numbers say, or some on the way to them. */
+export function setPose(camera, target, far, pose) {
+    camera.quaternion.fromArray(pose).normalize();
+    camera.position.set(0, 0, far).applyQuaternion(camera.quaternion).add(target);
+}
+
+/** How many times as long a view takes to get from one to the other: longer for a big turn. */
+export const slowerFor = (from, to) => {
+    const angle = 2 * Math.acos(Math.min(1, Math.abs(from.reduce((sum, value, k) => sum + value * to[k], 0))));
+    return 1 + Math.min(1, angle / Math.PI);
+};
+
+/**
+ * Sets `lens`, a perspective camera, to show what `camera` does with less perspective or
+ * more: `slope` is half the height of what it sees over how far off that is, and next to
+ * none of it looks orthographic. It goes further off for that, so that what is as far off
+ * as `target` stays as big, where the view is `half` high from the middle up.
+ */
+export function bend(lens, camera, target, { half, slope, aspect }) {
+    const before = camera.position.distanceTo(target);
+    const away = half / slope;
+    lens.quaternion.copy(camera.quaternion);
+    lens.up.copy(camera.up);
+    lens.position.copy(camera.position).sub(target).setLength(away).add(target);
+    lens.fov = THREE.MathUtils.radToDeg(Math.atan(slope)) * 2;
+    lens.aspect = aspect;
+    // The same things in front and behind, as far as it isn't in the middle of them.
+    lens.near = Math.max(away / 1000, away - (before - camera.near));
+    lens.far = Math.max(lens.near * 2, away + camera.far - before);
+    lens.updateProjectionMatrix();
+    lens.updateMatrixWorld();
+    return lens;
+}

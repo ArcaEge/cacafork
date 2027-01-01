@@ -16,14 +16,14 @@ export function press(event, groups) {
 }
 
 // The keys that any drawing has. `ground` is space.js's, and `grid` is grid.js's.
-// `home` is what else fits the view.
-export function viewKeys(ground, grid, home) {
+// `fit()` is what the Fit button does, and `home` is what else fits the view.
+export function viewKeys(ground, grid, fit, home = ['Fit the view', fit]) {
     const pan = (dx, dy) => ['Move the view', () => ground.pan(dx, dy)];
     return {
         title: 'View',
         keys: {
-            F: ['Fit the view', () => ground.fit(true)],
-            Home: ['Fit the view', () => ground.fit(true)],
+            F: ['Fit the view', fit],
+            Home: ['Fit the view', fit],
             'Ctrl+Home': home,
             F1: ['Zoom in', () => ground.zoom(1)],
             F2: ['Zoom out', () => ground.zoom(-1)],

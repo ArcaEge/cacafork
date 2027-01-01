@@ -148,7 +148,7 @@ describe('the list of files', () => {
         await page.keyboard.press('/');
         const box = page.getByRole('searchbox', { name: 'Search 21 files' });
         assert.ok(await box.evaluate((node) => node === document.activeElement));
-        assert.equal(await page.locator('.cad-shortcuts').isVisible(), false);
+        await page.locator('.cad-shortcuts').waitFor({ state: 'hidden' });
         assert.equal(await box.inputValue(), '');
         // In the box it is a letter like any other.
         await page.keyboard.type('cad/lid');
