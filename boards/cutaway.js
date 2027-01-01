@@ -4,6 +4,7 @@ import { Clipper, EndType, FillRule, JoinType } from 'clipper2-ts';
 
 const SCALE = 100_000;
 const TOLERANCE = 0.005 * SCALE;
+const MARGIN = 0.01 * SCALE;
 
 const toPath = (pts, closed) => {
     const n = closed && pts.length >= 4 && pts[0] === pts[pts.length - 2] && pts[1] === pts[pts.length - 1] ? pts.length - 2 : pts.length;
@@ -77,12 +78,34 @@ class Grower {
     }
 }
 
+// A shape's outline, holes included, as paths to cut with.
+export function outlineOf(shape) {
+    const grower = new Grower();
+    grower.add(shape, 0);
+    return grower.paths();
+}
+
 // What is left of some shapes once others are cut out of them, as one filled shape.
 export function cutAway(shapes, cuts) {
-    const keep = new Grower();
-    for (const s of shapes) keep.add(s, 0);
-    const cut = new Grower();
-    for (const s of cuts) cut.add(s, 0);
-    const rest = Clipper.difference(Clipper.union(keep.paths(), FillRule.NonZero), cut.paths(), FillRule.NonZero);
+    return cutOut(shapes, cuts.map(outlineOf));
+}
+
+// The part of some paths that is in a box. (A path all the way around it comes back as the box, whichever way the path
+// went, and the way it goes is what tells a hole.)
+const within = (box, paths) =>
+    paths.flatMap((path) => {
+        const positive = Clipper.isPositive(path);
+        return Clipper.rectClip(box, path).map((piece) => (Clipper.isPositive(piece) === positive ? piece : Clipper.reversePath(piece)));
+    });
+
+// The same, for cuts given as outlines. Only as much of each as is over the shapes is looked at, since one can go
+// across thousands of them. Null where nothing is left.
+export function cutOut(shapes, outlines) {
+    const kept = Clipper.union(shapes.flatMap(outlineOf), FillRule.NonZero);
+    if (!kept.length) return null;
+    const { left, top, right, bottom } = Clipper.getBounds(kept.flat());
+    const around = { left: left - MARGIN, top: top - MARGIN, right: right + MARGIN, bottom: bottom + MARGIN };
+    const cuts = outlines.flatMap((paths) => within(around, paths));
+    const rest = Clipper.difference(kept, cuts, FillRule.NonZero);
     return rest.length ? { t: 'poly', rings: rest.map(fromPath) } : null;
 }

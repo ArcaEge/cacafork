@@ -87,7 +87,9 @@ Ucamco publishes [the Gerber specification](https://www.ucamco.com/en/gerber). D
 
 **Which layer is which.** `TF.FileFunction` says so in files from newer programs. For others it is the ending, and every program has its own: `.gtl` and `.gbl`, Eagle's `.cmp` and `.sol`, or `.gbr` with the layer in the name. Many of those endings are used for other things too, so a file is looked into first. A Gerber file's commands end in `*`, and a drill file has `M48`.
 
-**Clear shapes and repeats** (caca's own). tracespace ignores `%LPC*%`, which makes what follows take away instead of add, and `%SR*%`, which repeats a block. So caca puts a flash of a marker into the file at each change, finds the markers in what comes out, cuts the clear shapes out of those before them and repeats the blocks.
+**Clear shapes and repeats** (caca's own). tracespace ignores `%LPC*%`, which makes what follows take away instead of add, and `%SR*%`, which repeats a block. So caca puts a flash of a marker into the file at each change, finds the markers in what comes out, cuts the clear shapes out of those before them and repeats the blocks. A file can change between the two thousands of times, so each shape is cut once, by all that is cleared after it.
+
+**Long files** (caca's own). tracespace starts a command again for every word in it. So caca's `boards/gerberText.js` reads coordinates and pad shapes itself, into the tree tracespace makes, and leaves it the rest. KiCad draws an odd-shaped pad as a macro with up to 4990 corners, and breaks the line after every 20.
 
 **The outline** can come with other drawings on its layer. The first line that closes is taken as the board's edge.
 
