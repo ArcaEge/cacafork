@@ -1,6 +1,6 @@
 services:
   caca:
-    image: ghcr.io/arcaege/caca:latest
+    image: ghcr.io/hackclub/caca:latest
     ports: ["8080:8080"]
     restart: unless-stopped
     # Nothing is written to disk, and nothing needs extra rights.

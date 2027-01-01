@@ -3,7 +3,7 @@
 ## Docker
 
 ```sh
-docker run -d -p 8080:8080 ghcr.io/arcaege/caca:latest
+docker run -d -p 8080:8080 ghcr.io/hackclub/caca:latest
 ```
 
 The image has the site, the [link proxy](proxy.md) and the [price lookup](prices.md), for `amd64` and `arm64`. `docker-compose.yml` runs it locked down: it writes nothing and needs no rights.

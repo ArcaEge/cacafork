@@ -32,7 +32,7 @@ Online viewer for Fusion, FreeCAD, SolidWorks, STEP, IGES, BREP, STL, 3MF, OBJ, 
 ## Run it
 
 ```sh
-docker run -p 8080:8080 ghcr.io/arcaege/caca
+docker run -p 8080:8080 ghcr.io/hackclub/caca
 ```
 
 Then open http://localhost:8080. [docs/hosting.md](docs/hosting.md) has the settings, and how to host it as plain static files.
