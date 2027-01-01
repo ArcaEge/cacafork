@@ -16,12 +16,13 @@ import { isOver, leanOf, move, settle } from './spacemouse/view.js';
 //
 //   centre(at)       the point to turn about, for a drag from `at` on the canvas,
 //                    or from nowhere on it. Without it, that is the target
-//   mark(point)      shows what it turns about while it is dragged, null for no more
 //   turned(change)   calls change(), which moves the target though nobody has
 //                    panned or zoomed
 
 // How far the pointer moves, in pixels, before it is a drag and not a click.
 const CLICK = 4;
+// How far a step of the wheel zooms, against the 5% of OrbitControls.
+const WHEEL = 1.5;
 // How long a tilt takes to go, in milliseconds.
 const LEVEL = 250;
 
@@ -89,7 +90,6 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     const stop = () => {
         levelling = gliding = going = 0;
         rest = centre = null;
-        view.mark?.(null);
     };
 
     const keep = (change) => (view.turned ? view.turned(change) : change());
@@ -182,14 +182,12 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
     }
 
     // One drag, from `at` on the canvas if it is on it. Gives what turns the
-    // design as the pointer moves by `dx` and `dy` pixels, each `by` radians, and
-    // is called with nothing once it is let go. Once Alt has been held it stays
-    // free until then: Alt is often let go first, and what was tilted would stand
-    // up again under the pointer.
+    // design as the pointer moves by `dx` and `dy` pixels, each `by` radians.
+    // Once Alt has been held it stays free until it is let go: Alt is often let
+    // go first, and what was tilted would stand up again under the pointer.
     function grab(at = null) {
         let [far, free, over] = [0, false, false];
         return (dx, dy, by, alt) => {
-            if (dx === undefined) { view.mark?.(null); return; }
             if (!dx && !dy) return;
             if (!far) {
                 view.begin();
@@ -203,7 +201,6 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
             if (free) levelling = 0;
             else if (far > CLICK) straighten();
             add(dx * by, dy * by, free, over);
-            if (far > CLICK) view.mark?.(centre);
         };
     }
 
@@ -213,16 +210,20 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         controls.enableRotate = false;
         // (That alone has them trip over a finger left from two.)
         controls.touches.ONE = null;
+        // The same number would have two fingers zoom further than they move, on
+        // a screen or a touchpad (which has Ctrl with its wheel), so it is only
+        // for the wheel.
+        canvas.addEventListener('wheel', (event) => { controls.zoomSpeed = event.ctrlKey ? 1 : WHEEL; }, { signal, capture: true, passive: true });
+        canvas.addEventListener('pointerdown', () => { controls.zoomSpeed = 1; }, { signal, capture: true });
         const fingers = new Map();
         let held = null;
         const hold = (id, x, y) => { held = { id, x, y, drag: grab(view.centre && placeOn(canvas, { clientX: x, clientY: y })) }; };
-        const drop = () => { held?.drag(); held = null; };
         canvas.addEventListener('pointerdown', (event) => {
             if (!controls.enabled) return;
             if (event.altKey) altUsed = true;
             if (event.pointerType === 'touch') {
                 fingers.set(event.pointerId, [event.clientX, event.clientY]);
-                if (fingers.size > 1) { drop(); return; }
+                if (fingers.size > 1) { held = null; return; }
             } else if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
             hold(event.pointerId, event.clientX, event.clientY);
             canvas.setPointerCapture(event.pointerId);
@@ -231,7 +232,7 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
             if (fingers.has(event.pointerId)) fingers.set(event.pointerId, [event.clientX, event.clientY]);
             if (held?.id !== event.pointerId) return;
             // Something else has it: the arrows that move a part.
-            if (!controls.enabled) { drop(); return; }
+            if (!controls.enabled) { held = null; return; }
             const [dx, dy] = [event.clientX - held.x, event.clientY - held.y];
             [held.x, held.y] = [event.clientX, event.clientY];
             // A whole turn from the top of the view to the bottom.
@@ -239,7 +240,7 @@ export function turner(view, { glide = 0, page = globalThis } = {}) {
         }, { signal });
         const letGo = (event) => {
             fingers.delete(event.pointerId);
-            if (held?.id === event.pointerId) drop();
+            if (held?.id === event.pointerId) held = null;
             // One finger of two lifted: the other goes on turning it.
             if (event.pointerType === 'touch' && fingers.size === 1) {
                 const [[id, [x, y]]] = fingers;

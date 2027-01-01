@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { el } from './dom.js';
 
 // What a 3D view turns about, chosen anew for each drag, as Onshape does: the
 // point under the pointer, and past the design the middle of what is shown.
@@ -63,19 +62,4 @@ export function centreOf({ camera, hit, box }, at = null) {
 export function placeOn(canvas, { clientX, clientY }) {
     const { left, top, width, height } = canvas.getBoundingClientRect();
     return new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
-}
-
-// Shows what the view turns about while it is dragged. Gives
-// mark(camera, point), or mark() to take it away.
-export function centreMark(canvas) {
-    const node = el('div', 'cad-turn-centre');
-    node.hidden = true;
-    canvas.after(node);
-    return (camera, point = null) => {
-        node.hidden = !point;
-        if (!point) return;
-        const { x, y } = point.clone().project(camera);
-        node.style.left = `${((x + 1) / 2) * 100}%`;
-        node.style.top = `${((1 - y) / 2) * 100}%`;
-    };
 }

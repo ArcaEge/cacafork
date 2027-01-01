@@ -53,15 +53,14 @@ function setUp(bodies, { perspective = false, glide = 0, tilt = 0.4, zoom = 1, a
     camera.updateMatrixWorld();
     const caster = new THREE.Raycaster();
     const view = {
-        camera, target: controls.target, up: new THREE.Vector3(0, 1, 0), marked: null, looked: 0, turns: 0,
+        camera, target: controls.target, up: new THREE.Vector3(0, 1, 0), about: null, looked: 0, turns: 0,
         begin() { turning.stop(); },
         redraw() {},
-        centre: (at) => centreOf({ camera, box: () => new THREE.Box3().setFromObject(model), hit(ray) {
+        centre: (at) => view.about = centreOf({ camera, box: () => new THREE.Box3().setFromObject(model), hit(ray) {
             view.looked++;
             caster.ray.copy(ray);
             return caster.intersectObject(model, true)[0]?.point;
         } }, at),
-        mark(point) { view.marked = point; },
         turned(change) { view.turns++; change(); },
     };
     const turning = turner(view, { glide, page });
@@ -95,11 +94,10 @@ for (const [name, perspective] of KINDS) {
             const start = it.seen(point);
             const middle = it.seen([0, 0, 0]);
             it.drag(start.toArray(), [140, 60], more);
-            same(it.view.marked, new THREE.Vector3(...point), 1e-3);
+            same(it.view.about, new THREE.Vector3(...point), 1e-3);
             same(it.seen(point), start, 1e-2);
             assert.ok(it.seen([0, 0, 0]).distanceTo(middle) > 20);
             it.drop(more);
-            assert.equal(it.view.marked, null);
             // And nothing jumps in the next frame, as OrbitControls goes by the target.
             it.controls.update();
             same(it.seen(point), start, 1e-2);
@@ -112,7 +110,7 @@ for (const [name, perspective] of KINDS) {
         const middle = new THREE.Vector3(2, 0, 0);
         const start = it.seen(middle.toArray());
         it.drag([60, 40], [-90, 200]);
-        same(it.view.marked, middle);
+        same(it.view.about, middle);
         same(it.seen(middle.toArray()), start, 1e-4);
     });
 
@@ -121,7 +119,7 @@ for (const [name, perspective] of KINDS) {
         const it = setUp([box([200, 1, 1])], { perspective, zoom: 8, aimed: [100, 0, 0.5] });
         const gap = it.seen([101.5, 0, 0.5]).toArray();
         it.drag(gap, [100, 30]);
-        assert.ok(it.view.marked.x > 97 && it.view.marked.x <= 100, String(it.view.marked.x));
+        assert.ok(it.view.about.x > 97 && it.view.about.x <= 100, String(it.view.about.x));
         const { x, y } = it.seen([99, 0, 0.5]);
         assert.ok(x > 50 && x < 650 && y > 30 && y < 430, `${x}, ${y}`);
     });
@@ -147,7 +145,7 @@ for (const [name, perspective] of KINDS) {
         assert.ok(Math.abs(leanOf(it.view)) > 0.02);
         const second = it.seen([-3, 1, 3]);
         it.drag(second.toArray(), [6, 0]);
-        same(it.view.marked, new THREE.Vector3(-3, 1, 3), 1e-3);
+        same(it.view.about, new THREE.Vector3(-3, 1, 3), 1e-3);
         it.drop();
         it.page.draw(40);
         near(leanOf(it.view), 0);
@@ -161,9 +159,7 @@ for (const [name, perspective] of KINDS) {
         const was = it.seen([0, 0, 0]);
         const drag = it.turning.grab();
         drag(40, 20, 0.012, false);
-        same(it.view.marked, new THREE.Vector3());
-        drag();
-        assert.equal(it.view.marked, null);
+        same(it.view.about, new THREE.Vector3());
         same(it.seen([0, 0, 0]), was, 1e-4);
         it.turning.lookFrom(new THREE.Vector3(1, 0, 0));
         it.page.draw(80);
@@ -210,7 +206,6 @@ test('the view is stopped and fitted in the middle of a drag', () => {
     const it = setUp([box([8, 4, 6])]);
     it.drag(it.seen([3, 1, 3]).toArray(), [60, 0]);
     it.turning.stop();
-    assert.equal(it.view.marked, null);
     it.view.target.set(0, 0, 0);
     it.say('pointermove', [500, 300]);
     same(it.view.target, new THREE.Vector3());
@@ -235,4 +230,22 @@ test('what is behind an orthographic camera, and drawn, can be turned about', ()
     it.controls.target.z = -2;
     const hits = it.view.centre(new THREE.Vector2(0, 0));
     near(hits.z, 3);
+});
+
+test('a step of the wheel zooms further than two fingers do', () => {
+    const it = setUp([box([8, 4, 6])]);
+    const zoomed = (more) => {
+        const was = it.camera.zoom;
+        // (Twice, as Node doesn't call what captures first.)
+        for (let k = 0; k < 2; k++) it.say('wheel', [300, 200], { deltaY: -100, deltaMode: 0, deltaX: 0, ...more });
+        return it.camera.zoom / was;
+    };
+    zoomed();
+    near(zoomed(), 0.95 ** -3, 1e-9);
+    assert.equal(it.controls.zoomSpeed, 1.5);
+    it.say('wheel', [300, 200], { deltaY: 100, deltaMode: 0, ctrlKey: true });
+    assert.equal(it.controls.zoomSpeed, 1);
+    zoomed();
+    it.say('pointerdown', [300, 200], { pointerType: 'touch' });
+    assert.equal(it.controls.zoomSpeed, 1);
 });

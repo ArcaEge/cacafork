@@ -64,9 +64,9 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 ### Turning the view
 
-Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. A small ring with a cross marks that point while it turns, and the view doesn't jump when a new one is chosen. To turn something around a point, start the drag on it.
+Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
 
-It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms.
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 7% a step.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 

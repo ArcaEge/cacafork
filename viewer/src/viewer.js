@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { measure } from '@arcaege/unc';
-import { centreMark, centreOf } from './centre.js';
+import { centreOf } from './centre.js';
 import { choices } from './choices.js';
 import { componentSwitch, startsHidden, startsOff } from './components.js';
 import { button, decorate, el, reicon, relabel, showText } from './dom.js';
@@ -277,7 +277,6 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         controls.addEventListener('change', render);
         // What the mouse turns and a SpaceMouse moves.
         const probe = new THREE.Raycaster();
-        const showCentre = centreMark(renderer.domElement);
         const view = {
             up: UP, target: controls.target, element: stage,
             get camera() { return camera; },
@@ -295,7 +294,6 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
                 // face is in front of it.
                 return hit && isInside(hit, ray) ? ray.intersectPlane(cut.plane, new THREE.Vector3()) || hit.point : hit?.point;
             } }, at),
-            mark: (point) => showCentre(camera, point),
             // What keeps a view as it was framed goes on doing so.
             turned(change) {
                 const key = viewKey();
@@ -1838,13 +1836,12 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         canvasOfCube.addEventListener('pointerup', (event) => {
             const down = cubeDown;
             cubeDown = null;
-            down?.drag();
             if (down && !down.dragged) {
                 const region = cubeRegion(event);
                 if (region) lookFrom(region);
             }
         });
-        canvasOfCube.addEventListener('pointercancel', () => { cubeDown?.drag(); cubeDown = null; });
+        canvasOfCube.addEventListener('pointercancel', () => { cubeDown = null; });
         canvasOfCube.addEventListener('pointerleave', () => { if (!cubeDown) showHover(null); });
         homeButton.addEventListener('click', () => fit());
         // The arrows turn the view 90 degrees: left and right about the

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { centreMark, centreOf } from '../centre.js';
+import { centreOf } from '../centre.js';
 import { decorate, el, showText } from '../dom.js';
 import { spaceMouse } from '../spacemouse/index.js';
 import { turner } from '../turn.js';
@@ -93,14 +93,12 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     };
     const { minX, minY, maxX, maxY } = built.bounds;
     const flat = new THREE.Box3(new THREE.Vector3(minX, minY, 0), new THREE.Vector3(maxX, maxY, 0));
-    const showCentre = centreMark(renderer.domElement);
     // What the mouse turns and a SpaceMouse moves.
     const view = {
         camera, target: controls.target, up: camera.up.clone(), element: host,
         bounds: () => whole,
         under: hit,
         centre: (at) => centreOf({ camera, hit, box: () => flat }, at),
-        mark: (point) => showCentre(camera, point),
         begin() { moved = true; turning.stop(); },
         redraw: render,
         fit() { moved = false; see('angle'); },

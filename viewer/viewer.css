@@ -75,22 +75,6 @@ html.cad-locked { overflow: hidden; }
     cursor: grab;
 }
 
-/* What the view turns about, while it is dragged (centre.js). */
-.cad-root .cad-turn-centre {
-    position: absolute;
-    width: calc(15 * var(--px));
-    aspect-ratio: 1;
-    border: 1px solid var(--cad-ink);
-    border-radius: 50%;
-    background:
-        linear-gradient(var(--cad-ink) 0 0) center / 1px 100% no-repeat,
-        linear-gradient(var(--cad-ink) 0 0) center / 100% 1px no-repeat;
-    box-shadow: 0 0 0 1px var(--cad-panel-solid);
-    transform: translate(-50%, -50%);
-    pointer-events: none;
-}
-.cad-root .cad-turn-centre[hidden] { display: none; }
-
 .cad-root .cad-browser {
     position: absolute;
     z-index: 2;
