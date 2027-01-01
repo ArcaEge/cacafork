@@ -607,6 +607,7 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-gap-progress-fill { height: 100%; background: var(--cad-pick-line); transition: transform 200ms ease-out; }
 .cad-root .cad-gap-progress[hidden] { display: none; }
 .cad-root .cad-gap-key { display: flex; justify-content: space-between; gap: calc(8 * var(--px)); margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: calc(11 * var(--px)); color: var(--cad-ink-2); }
+.cad-root .cad-gap-key + .cad-tool { margin-top: calc(6 * var(--px)); }
 
 /* The right-hand column under the view cube. The feature dialog and the
    measurements open at its bottom, stacked so they never cover the cube or
@@ -1300,6 +1301,9 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-board-look .cad-slider:disabled { opacity: 0.45; }
 .cad-root .cad-board-look .cad-board-pair { display: flex; }
 .cad-root .cad-board-look .cad-tool { flex: 1; justify-content: center; padding: calc(2 * var(--px)) calc(4 * var(--px)); font-size: calc(11.5 * var(--px)); }
+.cad-root .cad-board-look .cad-tool .cad-icon svg { width: calc(16 * var(--px)); height: calc(16 * var(--px)); }
+.cad-root .cad-board-look .cad-section-list { margin: 0; padding: calc(2 * var(--px)) calc(4 * var(--px)); font-size: calc(11.5 * var(--px)); }
+.cad-root .cad-board-look .cad-section-list:disabled { opacity: 0.45; }
 .cad-root .cad-board-filter { flex: 0 1 auto; min-height: calc(24 * var(--px)); overflow-y: auto; border-top: 1px solid var(--cad-line-soft); }
 .cad-root .cad-board-checks { display: grid; grid-template-columns: 1fr 1fr; padding: calc(4 * var(--px)) calc(6 * var(--px)); }
 .cad-root .cad-board-check { display: flex; align-items: center; gap: calc(5 * var(--px)); min-height: calc(20 * var(--px)); padding: 0 calc(2 * var(--px)); border-radius: 3px; white-space: nowrap; cursor: pointer; }

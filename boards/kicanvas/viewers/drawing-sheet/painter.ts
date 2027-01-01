@@ -10,7 +10,7 @@
  * Each item class has a corresponding Painter implementation.
  */
 
-import { Angle, BBox, Vec2 } from "../../base/math";
+import { Angle, BBox, Matrix3, Vec2 } from "../../base/math";
 import { Polyline, Renderer } from "../../graphics";
 import type { BaseTheme } from "../../kicad";
 import * as drawing_sheet from "../../kicad/drawing-sheet";
@@ -52,6 +52,14 @@ function offset_point(
     return point;
 }
 
+/** Whether an item is drawn on the sheet's page, as some are only on the first or never there. */
+function is_on_page(item: drawing_sheet.DrawingSheetItem) {
+    const first = item.parent.place.number === "1";
+    if (item.option === "page1only") return first;
+    if (item.option === "notonpage1") return !first;
+    return true;
+}
+
 class LinePainter extends ItemPainter {
     classes = [drawing_sheet.Line];
 
@@ -60,6 +68,7 @@ class LinePainter extends ItemPainter {
     }
 
     paint(layer: ViewLayer, l: drawing_sheet.Line) {
+        if (!is_on_page(l)) return;
         const sheet = l.parent;
         const [incrx, incry] = [l.incrx ?? 0, l.incry ?? 0];
 
@@ -70,8 +79,14 @@ class LinePainter extends ItemPainter {
                     sheet,
                     l.start.position.add(offset),
                     l.start.anchor,
+                    i > 0,
                 ),
-                offset_point(sheet, l.end.position.add(offset), l.start.anchor),
+                offset_point(
+                    sheet,
+                    l.end.position.add(offset),
+                    l.end.anchor,
+                    i > 0,
+                ),
             ];
 
             if (!start || !end) {
@@ -97,6 +112,7 @@ class RectPainter extends ItemPainter {
     }
 
     paint(layer: ViewLayer, r: drawing_sheet.Rect) {
+        if (!is_on_page(r)) return;
         const sheet = r.parent;
         const [incrx, incry] = [r.incrx ?? 0, r.incry ?? 0];
 
@@ -134,6 +150,48 @@ class RectPainter extends ItemPainter {
     }
 }
 
+class PolygonPainter extends ItemPainter {
+    classes = [drawing_sheet.Polygon];
+
+    override layers_for(item: unknown): string[] {
+        return [ViewLayerNames.drawing_sheet];
+    }
+
+    paint(layer: ViewLayer, p: drawing_sheet.Polygon) {
+        if (!is_on_page(p)) return;
+        const [incrx, incry] = [p.incrx ?? 0, p.incry ?? 0];
+        const turned = Matrix3.rotation(Angle.from_degrees(p.rotate));
+
+        for (let i = 0; i < p.repeat; i++) {
+            const offset = new Vec2(incrx * i, incry * i);
+            const pos = offset_point(
+                p.parent,
+                p.pos.position.add(offset),
+                p.pos.anchor,
+                i > 0,
+            );
+
+            if (!pos) {
+                return;
+            }
+
+            for (const contour of p.contours) {
+                const points = contour.map((point) =>
+                    turned.transform(point).add(pos),
+                );
+                this.gfx.polygon(points, layer.color);
+                if (p.linewidth) {
+                    this.gfx.line(
+                        [...points, points[0]!],
+                        p.linewidth,
+                        layer.color,
+                    );
+                }
+            }
+        }
+    }
+}
+
 class TbTextPainter extends ItemPainter {
     classes = [drawing_sheet.TbText];
 
@@ -142,29 +200,25 @@ class TbTextPainter extends ItemPainter {
     }
 
     paint(layer: ViewLayer, t: drawing_sheet.TbText) {
+        if (!is_on_page(t)) return;
         const edatext = new EDAText(t.shown_text);
 
         edatext.h_align = "left";
         edatext.v_align = "center";
         edatext.text_angle = Angle.from_degrees(t.rotate);
 
-        switch (t.justify) {
-            case "center":
-                edatext.h_align = "center";
-                edatext.v_align = "center";
-                break;
-            case "left":
-                edatext.h_align = "left";
-                break;
-            case "right":
-                edatext.h_align = "right";
-                break;
-            case "top":
-                edatext.v_align = "top";
-                break;
-            case "bottom":
-                edatext.v_align = "bottom";
-                break;
+        for (const justify of t.justify) {
+            switch (justify) {
+                case "center":
+                case "left":
+                case "right":
+                    edatext.h_align = justify;
+                    break;
+                case "top":
+                case "bottom":
+                    edatext.v_align = justify;
+                    break;
+            }
         }
 
         edatext.attributes.bold = t.font?.bold ?? false;
@@ -176,6 +230,18 @@ class TbTextPainter extends ItemPainter {
         edatext.attributes.stroke_width =
             (t.font?.linewidth ?? t.parent.setup.textlinewidth) * 10000;
 
+        // One that is too long or too tall for its place is squeezed into it.
+        if (t.maxlen > 0 || t.maxheight > 0) {
+            const box = edatext.get_text_box();
+            const [w, h] = [box.w / 10000, box.h / 10000];
+            const size = edatext.attributes.size;
+            edatext.attributes.size = new Vec2(
+                size.x * (t.maxlen > 0 && w > t.maxlen ? t.maxlen / w : 1),
+                size.y *
+                    (t.maxheight > 0 && h > t.maxheight ? t.maxheight / h : 1),
+            );
+        }
+
         const [incrx, incry] = [t.incrx ?? 0, t.incry ?? 0];
 
         for (let i = 0; i < t.repeat; i++) {
@@ -184,6 +250,7 @@ class TbTextPainter extends ItemPainter {
                 t.parent,
                 t.pos.position.add(offset),
                 t.pos.anchor,
+                i > 0,
             );
 
             if (!pos) {
@@ -224,6 +291,7 @@ export class DrawingSheetPainter extends DocumentPainter {
         this.painter_list = [
             new LinePainter(this, gfx),
             new RectPainter(this, gfx),
+            new PolygonPainter(this, gfx),
             new TbTextPainter(this, gfx),
         ];
     }

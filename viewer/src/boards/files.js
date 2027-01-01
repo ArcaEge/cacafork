@@ -72,6 +72,13 @@ function beside(folder, file) {
     return parts.join('/');
 }
 
+// The page border a project's settings name for its board or its schematic, in place of KiCad's own, or ''. It can be
+// kept inside the board or schematic, as kicad-embed://name.
+export function frameFile(settings, what) {
+    const path = settings?.[what === 'board' ? 'pcbnew' : 'schematic']?.page_layout_descr_file;
+    return typeof path === 'string' ? path.replace(/\\/g, '/') : '';
+}
+
 const SHEETS = /\(property\s+"Sheet\s?file"\s+"([^"]+)"/g;
 const OLD_SHEETS = /^F1\s+"([^"]+)"/gm;
 const decoder = new TextDecoder();
@@ -105,6 +112,18 @@ async function kicadFiles(entry, entries, read) {
     if (!old && !files.has(`${stem.split('/').pop()}.kicad_sch`) && byPath.has(`${stem}.sch`)) {
         const other = byPath.get(`${stem}.sch`);
         await add(other, other.name);
+    }
+    // A page border of its own, wherever its maker keeps it.
+    const project = [...files.values()].find((file) => file?.name.endsWith('.kicad_pro'));
+    if (project) {
+        let settings = null;
+        try { settings = JSON.parse(decoder.decode(project.bytes)); } catch { /* it has KiCad's own */ }
+        for (const path of new Set(['board', 'schematic'].map((what) => frameFile(settings, what)))) {
+            const name = path.split('/').pop();
+            if (!name || path.startsWith('kicad-embed://') || files.has(name)) continue;
+            const frame = byPath.get(beside(folder, path.replace(/^\$[{(]\w+[)}]\/*/, ''))) ?? entries.find((other) => other.name === name && !other.encrypted);
+            if (frame) files.set(name, { name, bytes: await read(frame) });
+        }
     }
     // KiCad 5 draws its symbols from a library saved beside the schematic.
     if ([...files.keys()].some((name) => name.toLowerCase().endsWith('.sch'))) {

@@ -36,6 +36,7 @@ Each part knows only the one above it. atlantis uses `viewer/` with its own page
 - `centre.js`: the point a drag turns the view around, chosen as it starts
 - `fade.js`: the faded edges of the timeline where there is more of it
 - `moves.js`: where the parts that were moved are and were, for Reset and Ctrl+Z
+- `steps.js`: what Ctrl+Z takes back, moves and things hidden or shown in one list. Something new that can be undone adds a step with `undo` and `redo` to it
 - `spacemouse/`: a 3Dconnexion SpaceMouse. `index.js` finds one and shares it between viewers, `gamepad.js` picks it out of the browser's gamepads, `feel.js` has how fast and smooth it is, `driver.js` talks to 3Dconnexion's driver on the same computer, and `view.js` moves the camera for both. Only the driver may make a browser ask for permission, and only Chromium on a Mac, where there is no other way. WebHID always asks, so it isn't used. 3Dconnexion's own script isn't either, as its licence doesn't go with the GPL. The tests only have stand-ins for the device and the driver, so try a change with a real one too
 - `objects.js`, `tree.js`, `text.js`, `dom.js`: what those are built with
 - `progress.js`, `progress-line.js`: how far an opening is, in words and as a number, and the line and bar that show it
@@ -56,6 +57,7 @@ Every kind of file becomes the shapes that `boards/model.ts` describes, in milli
 - `models.js`: the parts' 3D models, as `solid.js` puts them on the board. The board shows first, with a box for each part, and each model takes its boxes' place when unc has read it, once for all its copies. `files.js` finds them among the files the board came with
 - `render.js`, `compile.js`, `space.js`, `pick.js`: drawing on a canvas, panning, and what is under the pointer
 - `layers.js`, `filter.js`: the order layers are drawn in, and the selection filter. These and `pick.js` go by what KiCad's editor does, read in its source. No code of KiCad's is in them
+- `grid.js`, `keys.js`: KiCad's grid, and which key does what. Each view has its own list of keys, and these go by KiCad's source too
 - `colours.js`: the colours, all CSS variables
 
 An `ibom.html` is a page with scripts from whoever made it. It is never run: its data is read out of the text.

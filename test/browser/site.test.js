@@ -1116,8 +1116,16 @@ describe('the look', () => {
         for (const [colour, count] of before) assert.ok(await coloured(colour) > count + 200, `no ${colour}`);
         assert.deepEqual(await list(), ['Block, Lid: Top 0.40 mm', 'Block, Plate: Bottom 0.20 mm', 'Block, Stop: Left 0 mm', 'Block, Wall: Right 0.05 mm', 'Plate, Stop: Top 0 mm', 'Plate, Wall: Top 0 mm', 'Wall, Peg: Right -0.10 mm']);
         // It says no more than what the colours are.
-        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'TOLERANCES×<00<0.1<0.3<0.5mm');
+        assert.equal((await panel.innerText()).split('\n').filter((line) => !/^(Block|Plate|Wall), /.test(line)).join('').replace(/\s/g, ''), 'TOLERANCES×<00<0.1<0.3<0.5mmLabelsH');
         await page.locator('#now').screenshot({ path: `${PICTURES}/gaps.png` });
+        // H hides the labels and not the colours, and so does the button.
+        const shownLabels = page.locator('#now .cad-gaps');
+        await page.keyboard.press('h');
+        assert.equal(await shownLabels.isVisible(), false);
+        assert.ok(await coloured(amber) > before.get(amber) + 200);
+        await panel.getByRole('button', { name: /^Labels/ }).click();
+        assert.equal(await shownLabels.isVisible(), true);
+        await page.mouse.move(600, 560);
 
         // One of them with all that is around it, and then only two.
         await pick('Wall');
@@ -1472,6 +1480,11 @@ describe('the look', () => {
         await page.keyboard.press('v');
         assert.deepEqual(await on('Body1'), [false]);
         await page.keyboard.press('v');
+        assert.deepEqual(await on('Body1'), [true]);
+        // Ctrl+Z takes those back, one at a time.
+        await page.keyboard.press('ControlOrMeta+z');
+        assert.deepEqual(await on('Body1'), [false]);
+        await page.keyboard.press('ControlOrMeta+z');
         assert.deepEqual(await on('Body1'), [true]);
         // A hidden one is selected by a click like any other, and one that is
         // selected stays so as its own switch hides it.

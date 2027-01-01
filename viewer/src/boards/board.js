@@ -2,7 +2,9 @@ import { button, decorate, el } from '../dom.js';
 import { layerColour } from './colours.js';
 import { compileBoard, compileHoles, compileItems } from './compile.js';
 import { selectionFilter } from './filter.js';
-import { layerTitle, listOrder } from './layers.js';
+import { gridOf } from './grid.js';
+import { viewKeys } from './keys.js';
+import { layerTitle, listOrder, nextCopper } from './layers.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, mm, plural, ruler, searchList, tabbed, toggle } from './parts.js';
 import { BoardPicker, snapPoint } from './pick.js';
@@ -111,7 +113,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
             flipped,
             background: colours.backdrop,
             draw(view) {
-                surface.render({ view, visible, top, inactive, pours: solid(), holes: holesShown(), selection, measure: tape.points });
+                surface.render({ view, visible, top, inactive, pours: solid(), holes: holesShown(), selection, measure: tape.points, grid: grid.size });
             },
         }),
         click(x, y, view) {
@@ -121,6 +123,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
             choose(pick);
         },
     });
+    const grid = gridOf('board', icons, () => ground.request());
     const filter = selectionFilter(board, () => ground.request());
     const tape = ruler(measuring, () => { rule.set(tape.on); canvas.classList.toggle('is-measuring', tape.on); ground.request(); });
 
@@ -257,6 +260,12 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         ground.request();
     }
 
+    function activate(k) {
+        top = k;
+        visible = visible.map((on, i) => on || i === k);
+        sync();
+    }
+
     function layerList(body) {
         const list = el('ul', 'cad-tree');
         for (const k of listOrder(board.layers)) {
@@ -270,12 +279,9 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
             const swatch = el('span', 'cad-swatch');
             const words = el('button', 'cad-name cad-board-only', name);
             words.type = 'button';
-            words.title = [`Bring ${name} to the top`, layer.label && layer.label !== layer.name ? layer.label : layer.name].join(' · ');
-            words.addEventListener('click', () => {
-                top = k;
-                visible = visible.map((on, i) => on || i === k);
-                sync();
-            });
+            const key = { 'F.Cu': ' (Page Up)', 'B.Cu': ' (Page Down)' }[layer.name] ?? '';
+            words.title = [`Bring ${name} to the top${key}`, layer.label && layer.label !== layer.name ? layer.label : layer.name].join(' · ');
+            words.addEventListener('click', () => activate(k));
             line.append(bulb, swatch, words);
             row.append(line);
             list.append(row);
@@ -308,6 +314,8 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
     const looks = el('div', 'cad-board-looks');
     const hasPours = board.items.some((item) => item.kind === 'zone');
     const slider = el('input', 'cad-slider');
+    // (For H.)
+    let nextWay = null;
     if (hasPours) {
         Object.assign(slider, { type: 'range', min: '0', max: '100', value: String(POURS * 100), title: 'How solid the filled areas are' });
         slider.addEventListener('input', () => { pours = Number(slider.value) / 100; ground.request(); });
@@ -320,8 +328,19 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         const ways = el('span', 'cad-board-pair');
         ways.setAttribute('role', 'group');
         ways.setAttribute('aria-label', 'Inactive layers');
-        const all = { normal: ['Normal', 'Show every layer as it is'], dim: ['Dim', 'Dim every layer but the active one'], hide: ['Hide', 'Show only the active layer'] };
-        const choices = Object.entries(all).map(([way, [words, title]]) => [way, toggle(words, title, () => turn(way))]);
+        const all = {
+            normal: ['Normal', 'Show every layer as it is', icons.tools.layersNormal],
+            dim: ['Dim', 'Dim every layer but the active one', icons.tools.layersDim],
+            hide: ['Hide', 'Show only the active layer', icons.tools.layersHide],
+        };
+        const choices = Object.entries(all).map(([way, [words, title, icon]]) => {
+            const one = toggle('', `${words}: ${title[0].toLowerCase()}${title.slice(1)} (H for the next)`, () => turn(way));
+            one.node.append(Object.assign(el('span', 'cad-icon'), { innerHTML: icon }));
+            one.node.setAttribute('aria-label', words);
+            one.node.setAttribute('aria-keyshortcuts', 'H');
+            return [way, one];
+        });
+        nextWay = () => { const ways = Object.keys(all); turn(ways[(ways.indexOf(inactive) + 1) % ways.length]); };
         const turn = (way) => {
             inactive = way;
             for (const [other, { set }] of choices) set(other === way);
@@ -331,7 +350,8 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         row.append(el('span', '', 'Inactive'), ways);
         looks.append(row);
     }
-    if (looks.firstChild) side.append(looks);
+    looks.append(grid.look);
+    side.append(looks);
     if (filter.box) {
         filter.box.open = host.clientWidth > 720;
         side.append(filter.box);
@@ -371,11 +391,12 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         pour.set(true);
         tools.push(decorate(pour.node, icons.tools.fills));
     }
+    tools.push(grid.tool);
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
     if (measures) tools.push(decorate(rule.node, icons.tools.measure, 'M'));
     const fit = el('button', 'cad-tool', 'Fit');
     fit.type = 'button';
-    fit.title = 'Fit the board to the view';
+    fit.title = 'Fit the board to the view (Home)';
     fit.addEventListener('click', () => ground.fit(true));
     tools.push(decorate(fit, icons.tools.fit));
 
@@ -386,8 +407,41 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         sync();
     }
 
+    // ---- the keys ----
+
+    // An interactive BOM shows a side and not a layer.
+    const copperOn = (side) => {
+        if (bySide) return sides[side] ? () => see(side) : null;
+        const k = board.layers.findIndex((layer, i) => layer.name === (side === 'top' ? 'F.Cu' : 'B.Cu') && drawn[i]);
+        return k < 0 ? null : () => activate(k);
+    };
+    const [near, far] = [copperOn('top'), copperOn('bottom')];
+    const step = (by) => () => {
+        const k = nextCopper(board.layers, top, by, (one) => visible[one] && drawn[one]);
+        if (k >= 0) activate(k);
+    };
+    const onNear = () => (bySide ? !flipped : board.layers[top]?.name === 'F.Cu');
+    const keys = {
+        ...viewKeys(ground, grid),
+        'Ctrl+Home': () => ground.fit(true),
+        ...(near && { 'Page Up': near }),
+        ...(far && { 'Page Down': far }),
+        ...(near && far && { V: () => (onNear() ? far : near)() }),
+        ...(!bySide && { '+': step(1), '-': step(-1) }),
+        ...(nextWay && { H: nextWay }),
+        // The net under the pointer, and no net.
+        '`': () => {
+            const at = ground.under();
+            const pick = at && pickAt(at.x, at.y, at.view).pick;
+            const net = pick && (pick.net ?? board.items[pick.item]?.net ?? board.holes[pick.hole]?.net);
+            choose(typeof net === 'number' ? { net } : null);
+        },
+        '~': () => choose(null),
+    };
+
     return {
         tools,
+        keys,
         summary: [
             plural(board.layers.filter((layer, k) => layer.kind === 'copper' && whole.layers[k].count).length, 'copper layer'),
             partRows.length && plural(partRows.length, 'part'),
@@ -396,7 +450,7 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         repaint() { paintSwatches(); ground.request(); },
         // Lights up parts picked somewhere else, such as in a parts list.
         light(parts) { choose(parts.length ? { parts } : null, { tell: false }); if (parts.length === 1) look(parts[0]); },
-        measure: () => measures && tape.turn(!tape.on),
+        measure: measures && (() => tape.turn(!tape.on)),
         escape() {
             if (tape.on) tape.turn(false);
             else if (selected) choose(null);

@@ -6,10 +6,11 @@ The board reader is in `boards/`. Most of it comes from Hack Club's FART, which 
 
 ## KiCad 6 and after: `.kicad_pcb`, `.kicad_sch`, `.kicad_pro`
 
-[KiCad documents these](https://dev-docs.kicad.org/en/file-formats/). They are lists in brackets, in millimetres with Y down. A `.kicad_pro` is JSON, and only leads to the board and schematic of the same name.
+[KiCad documents these](https://dev-docs.kicad.org/en/file-formats/). They are lists in brackets, in millimetres with Y down. A `.kicad_pro` is JSON. It leads to the board and schematic of the same name, and has the drawing sheets and the project's own text variables.
 
 - **Sheets.** A schematic names the sheets under it in a property, `Sheetfile` or, in older files, `Sheet file`. The path is from the file it is in.
 - **Files inside.** A board can hold 3D models and others in `embedded_files`, as base64 of Zstandard data between two bars. They can be most of the file, so they are taken out before the rest is read.
+- **The drawing sheet**, which is the frame and title block, is in neither file. The `.kicad_pro` names a `.kicad_wks` for each, under `pcbnew` and `schematic` as `page_layout_descr_file`. It is a path like a 3D model's (below), or `kicad-embed://` and a name. Empty, or not to be found, it is KiCad's default. Its places are measured from a corner of the page's margins, and `maxlen` and `maxheight` squeeze a text. Pictures in one aren't drawn, and neither are sheets from before KiCad 6 (`page_layout`), which get the default.
 - **Rule areas** are zones with a `keepout`, which says what isn't allowed in them. They have no fill, so caca draws their outline and hatching. One in a footprint is in the board's coordinates, not the footprint's.
 - **Teardrops** are zones too, with `(attr (teardrop …))`. They are drawn as copper, and a click goes to what is under them.
 - **Locked** things have `locked`, or are in a group that has it, or in a group in such a group.

@@ -9,9 +9,11 @@ import { BBox, Vec2 } from "../base/math";
 import { Paper, expand_text_vars } from "./common";
 import default_sheet from "./default_drawing_sheet.kicad_wks";
 import { P, T, parse_expr, type Parseable } from "./parser";
+import type { List } from "./tokenizer";
 
 export type DrawingSheetDocument = {
     paper?: Paper;
+    project?: { settings: { text_variables?: Record<string, string> } };
     resolve_text_var(name: string): string | undefined;
 };
 
@@ -125,7 +127,10 @@ export class DrawingSheet {
                 // KiCad Version
                 return this.place.version;
         }
-        return this.document?.resolve_text_var(name);
+        return (
+            this.document?.resolve_text_var(name) ??
+            this.document?.project?.settings.text_variables?.[name]
+        );
     }
 }
 
@@ -242,9 +247,10 @@ export class Rect extends DrawingSheetItem {
 }
 
 export class Polygon extends DrawingSheetItem {
-    rotate: number;
+    rotate = 0;
     pos: Coordinate;
-    pts: Vec2[];
+    /** One for each of its outlines. */
+    contours: Vec2[][] = [];
 
     constructor(expr: Parseable, parent: DrawingSheet) {
         super(parent);
@@ -255,7 +261,11 @@ export class Polygon extends DrawingSheetItem {
                 P.start("polygon"),
                 P.item("pos", Coordinate),
                 P.pair("rotate", T.number),
-                P.list("pts", T.vec2),
+                P.collection("contours", "pts", (obj, name, e) =>
+                    (e as unknown as List[])
+                        .slice(1)
+                        .map((xy) => T.vec2(obj, name, xy)),
+                ),
                 ...DrawingSheetItem.common_expr_defs,
             ),
         );
@@ -290,7 +300,7 @@ export class TbText extends DrawingSheetItem {
     maxlen: number;
     maxheight: number;
     font: Font;
-    justify: "center" | "left" | "right" | "top" | "bottom";
+    justify: ("center" | "left" | "right" | "top" | "bottom")[] = [];
     rotate = 0;
 
     constructor(expr: Parseable, parent: DrawingSheet) {
@@ -307,7 +317,7 @@ export class TbText extends DrawingSheetItem {
                 P.pair("maxheight", T.number),
                 P.item("font", Font),
                 P.pair("rotate", T.number),
-                P.pair("justify", T.string),
+                P.list("justify", T.string),
                 ...DrawingSheetItem.common_expr_defs,
             ),
         );
@@ -323,8 +333,9 @@ export class Font {
     face: string;
     bold: boolean;
     italic: boolean;
-    size: Vec2 = new Vec2(1.27, 1.27);
-    linewidth: number;
+    /** The sheet's own where it isn't given. */
+    size?: Vec2;
+    linewidth?: number;
 
     constructor(expr: Parseable) {
         Object.assign(

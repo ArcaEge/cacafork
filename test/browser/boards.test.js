@@ -189,6 +189,75 @@ describe('circuit boards', () => {
         await done(page);
     });
 
+    test("KiCad's grid and keys, and the right button moves the view", async () => {
+        const page = await visit(zip('blinky.zip', kicadProject()));
+        const canvas = page.locator('.cad-board-pane:not([hidden]) canvas').first();
+        const look = () => canvas.evaluate((node) => node.toDataURL());
+        const { x, y, width, height } = await canvas.boundingBox();
+        const middle = [x + width * 0.6, y + height / 2];
+        await page.mouse.move(...middle);
+        const active = () => page.locator('.cad-board-layer.is-selected').textContent();
+        const inactive = () => page.getByRole('group', { name: 'Inactive layers' }).locator('[aria-pressed="true"]').getAttribute('aria-label');
+        for (const [key, layer] of [['PageDown', 'Bottom copper'], ['PageUp', 'Top copper'], ['v', 'Bottom copper'], ['v', 'Top copper'], ['+', 'Bottom copper'], ['-', 'Top copper']]) {
+            await page.keyboard.press(key);
+            assert.equal(await active(), layer, key);
+        }
+        for (const way of ['Dim', 'Hide', 'Normal']) {
+            await page.keyboard.press('h');
+            assert.equal(await inactive(), way);
+        }
+        const size = page.getByRole('combobox', { name: 'Grid' });
+        const chosen = () => size.evaluate((node) => node.selectedOptions[0].textContent);
+        assert.equal(await chosen(), '0.5 mm');
+        await page.keyboard.press('n');
+        assert.equal(await chosen(), '0.25 mm');
+        await page.keyboard.press('Shift+N');
+        // What was chosen by hand doesn't keep the keys.
+        await size.selectOption('1 mm');
+        await page.mouse.move(...middle);
+        await page.waitForTimeout(300);
+
+        const dotted = await look();
+        await press(page, 'Grid');
+        await page.waitForTimeout(300);
+        assert.notEqual(await look(), dotted);
+        await press(page, 'Grid');
+        await page.mouse.move(...middle);
+        await page.waitForTimeout(300);
+        assert.equal(await look(), dotted);
+
+        await page.mouse.down({ button: 'right' });
+        await page.mouse.move(middle[0] + 90, middle[1] + 40, { steps: 4 });
+        await page.mouse.up({ button: 'right' });
+        await page.waitForTimeout(400);
+        assert.notEqual(await look(), dotted);
+        assert.equal(await panel(page).count(), 0);
+        await page.keyboard.press('Home');
+        await page.waitForTimeout(600);
+        assert.equal(await look(), dotted);
+        for (let k = 0; k < 4; k++) await page.keyboard.press('F2');
+        await page.waitForTimeout(400);
+        await picture(page, 'board-page');
+
+        await page.keyboard.press('Alt+3');
+        await drawn(page);
+        await page.getByRole('img', { name: 'The board in 3D' }).waitFor();
+        await page.keyboard.press('Alt+3');
+        assert.ok(await canvas.isVisible());
+
+        await press(page, 'Schematic');
+        await drawn(page);
+        await page.mouse.move(...middle);
+        const sheet = () => page.locator('.cad-board-pane:not([hidden]) [aria-current="true"]').textContent();
+        const first = await sheet();
+        await page.keyboard.press('PageDown');
+        assert.notEqual(await sheet(), first);
+        await page.keyboard.press('Alt+ArrowUp');
+        assert.equal(await sheet(), first);
+        await picture(page, 'schematic-grid');
+        await done(page);
+    });
+
     test('Gerbers in a zip stack up, and copper says what it joins', async () => {
         const page = await visit(zip('gerbers.zip', gerbers()));
         assert.equal(await page.locator('.cad-board-layer').count(), 8);

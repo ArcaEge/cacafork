@@ -34,6 +34,7 @@ import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './t
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
 import { turner } from './turn.js';
+import { steps, shownStep } from './steps.js';
 import { standing, upLabel, waysUp } from './up.js';
 
 // The viewer for one design: the parts list floating over the canvas with a
@@ -64,7 +65,10 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     if (mounted.has(host)) return null;
     mounted.add(host);
     const icons = iconSet(given);
-    const { entry, setLeaf, reveal } = treeEntries(icons);
+    // What Ctrl+Z takes back: parts moved, and things shown or hidden.
+    const past = steps();
+    const { entry, setLeaf, reveal } = treeEntries(icons, { switched: (...pressed) => wasSwitched(...pressed) });
+    let wasSwitched = () => {};
     host.classList.add('cad-root');
     host.innerHTML = markup(app);
     // Everything to undo when the viewer goes: listeners on the document,
@@ -394,7 +398,7 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         // What each of those rows shows and hides, and several chosen together.
         const showing = new Map();
         let chosen = null;
-        const moved = moves({ offset: (object) => explodedOffset(object) });
+        const moved = moves({ offset: (object) => explodedOffset(object), past, placed: () => replaced() });
         const tools = host.querySelector('[data-cad-tools]');
         const modeButtons = [...tools.querySelectorAll('[data-cad-mode]')];
         const resetButton = tools.querySelector('[data-cad-reset]');
@@ -1500,7 +1504,11 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
             pointer.over(object && (() => (object === selected ? null : partOf(object))));
         }, { signal: stop.signal });
         tree.addEventListener('pointerleave', () => pointer.over(null), { signal: stop.signal });
-        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
+        // What was shown or hidden, by V, a switch or a button, is taken back as it
+        // was done: several at once come back at once.
+        const keepShown = (all, on, after = changed) => past.add(shownStep(all.map(({ shows, was }) => ({ show: (to) => shows.show(to), isOn: () => shows.on, was })), on, after));
+        wasSwitched = (row, object, was, after) => keepShown([{ shows: showing.get(row) || { get on() { return object.visible; }, show(on) { object.visible = on; } }, was }], !was, after);
+        chosen = choices({ tree, pane: host.querySelector('[data-cad-tree]').parentElement, rows, showing, selected: () => selected, select, changed, switched: keepShown, taken(objects) { if (gaps.on) gaps.take(objects); return gaps.on; }, formats: canExport ? FORMATS : [], save: (format) => exports.save(format), escapes, signal: stop.signal });
         // Designs it uses that aren't drawn: closed, as there can be a lot.
         if (design.references.length) {
             const folder = entry({ label: 'References, not drawn', icon: icons.tree.folder, open: false, note: String(design.references.length) });
@@ -2932,8 +2940,8 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
 
         // What Ctrl (or Cmd) does with a key, as in other programs, while the
         // pointer is over the viewer: A selects every body that is shown, Z
-        // takes back a move of a part, and Shift+Z or Y does it again. Whether
-        // it was one of them.
+        // takes back the last move of a part or the last thing hidden or shown,
+        // and Shift+Z or Y does it again. Whether it was one of them.
         function withCtrl(key, shift) {
             if (key === 'a' && !shift) {
                 // The gap check takes all of them when none is picked.
@@ -2945,11 +2953,11 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             }
             if (key !== 'z' && (key !== 'y' || shift)) return false;
             // (Not under a drag that is going on.)
-            if (!gizmo.dragging && (key === 'y' || shift ? moved.redo() : moved.undo())) replaced();
+            if (!gizmo.dragging) { if (key === 'y' || shift) past.redo(); else past.undo(); }
             return true;
         }
 
-        // G, S, O, E, I and V, like F, while the pointer is over the viewer.
+        // G, H, S, O, E, I and V, like F, while the pointer is over the viewer.
         document.addEventListener('keydown', (event) => {
             if (event.altKey || isTyping(event.target) || !viewerKeys()) return;
             const key = event.key.toLowerCase();
@@ -2957,6 +2965,7 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
                 if (!withCtrl(key, event.shiftKey)) return;
             } else if (event.repeat) return;
             else if (key === 'g' && measure.clearances) setGaps(!gaps.on);
+            else if (key === 'h' && gaps.on) gaps.toggleLabels();
             else if (key === 's') setSection(!cut.plane);
             else if (key === 'o') setOverhang(!overhang.on);
             else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);

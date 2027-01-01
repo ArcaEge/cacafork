@@ -1,6 +1,8 @@
 import { decorate, el } from '../dom.js';
 import { caretOf, unfold } from '../tree.js';
 import { compileSheet } from './compile.js';
+import { gridOf } from './grid.js';
+import { viewKeys } from './keys.js';
 import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, plural, ruler, searchList, tabbed, toggle } from './parts.js';
 import { pickSheet, pickSheetNet } from './pick.js';
@@ -73,7 +75,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
             background: surface.paper ? colours.desk : colours.paper,
             draw(view) {
                 const symbol = selected?.symbol === undefined ? null : sheets[at].symbols[selected.symbol];
-                surface.render({ view, highlight, boxes: symbol ? [symbol.bbox] : [], measure: tape.points });
+                surface.render({ view, highlight, boxes: symbol ? [symbol.bbox] : [], measure: tape.points, grid: grid.size });
             },
         }),
         click(x, y, view) {
@@ -85,6 +87,7 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
             else choose(symbol === null ? null : { symbol });
         },
     });
+    const grid = gridOf('sheet', icons, () => ground.request());
     const tape = ruler(measuring, () => { rule.set(tape.on); canvas.classList.toggle('is-measuring', tape.on); ground.request(); });
 
     const lists = {};
@@ -208,6 +211,10 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
         ...(netRows.length ? [['Nets', (body) => { lists.nets = searchList({ rows: netRows, what: 'nets', pick: chooseNet }); body.append(lists.nets.box); }]] : []),
     ]));
 
+    const looks = el('div', 'cad-board-looks');
+    looks.append(grid.look);
+    side.append(looks);
+
     // ---- the toolbar ----
 
     const plain = (words, title, icon, does) => {
@@ -217,13 +224,43 @@ export function sheetPane(host, { schematic, colours, icons, signal }) {
         node.addEventListener('click', does);
         return decorate(node, icon);
     };
-    const up = plain('Sheet above', 'Go to the sheet this one is placed on', icons.tools.up, () => open(sheets[at].parent));
+    const up = plain('Sheet above', 'Go to the sheet this one is placed on (Alt+Up)', icons.tools.up, () => open(sheets[at].parent));
     const rule = toggle('Measure', 'Measure between two points (M)', (on) => tape.turn(on));
-    const fit = plain('Fit', 'Fit the sheet to the view', icons.tools.fit, () => ground.fit(true));
+    const fit = plain('Fit', 'Fit the sheet to the view (Home)', icons.tools.fit, () => ground.fit(true));
     open(0);
 
+    // ---- the keys ----
+
+    // The sheets in the order of their list, which doesn't go round.
+    const order = (nodes) => nodes.flatMap(({ k, under }) => [k, ...order(under)]);
+    const all = order(inTree(sheets));
+    const turnTo = (by) => () => { const k = all[all.indexOf(at) + by]; if (k !== undefined) open(k); };
+    const goUp = () => { if (sheets[at].parent >= 0) open(sheets[at].parent); };
+    // What is on the sheet, without the paper it is on.
+    const drawnBounds = () => {
+        const box = emptyBounds();
+        for (const { shape, role } of sheets[at].shapes) if (role !== 'frame') shapeBounds(shape, box);
+        return hasArea(box) ? box : bounds;
+    };
+    const keys = {
+        ...viewKeys(ground, grid),
+        'Ctrl+Home': () => ground.zoomTo(drawnBounds(), 0.05),
+        'Page Up': turnTo(-1),
+        'Page Down': turnTo(1),
+        'Alt+Up': goUp,
+        'Alt+Backspace': goUp,
+        // The net under the pointer, and no net.
+        '`': () => {
+            const point = ground.under();
+            const net = point && pickSheetNet(sheets[at], point.x, point.y, Math.max(0.3, 4 / point.view.zoom));
+            choose(net === null ? null : { net });
+        },
+        '~': () => choose(null),
+    };
+
     return {
-        tools: [up, decorate(rule.node, icons.tools.measure, 'M'), fit],
+        keys,
+        tools: [up, grid.tool, decorate(rule.node, icons.tools.measure, 'M'), fit],
         summary: [sheets.length > 1 && plural(sheets.length, 'sheet'), plural(symbolRows.length, 'symbol'), netRows.length && plural(netRows.length, 'net')].filter(Boolean).join(' · '),
         repaint: () => ground.request(),
         measure: () => tape.turn(!tape.on),

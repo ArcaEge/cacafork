@@ -5,6 +5,7 @@ import { boardPane } from './board.js';
 import { bomTable } from './bom.js';
 import { coloursOf } from './colours.js';
 import { bomEdge } from './edge.js';
+import { press } from './keys.js';
 import { plural, toggle } from './parts.js';
 import { sheetPane } from './sheet.js';
 
@@ -14,6 +15,9 @@ import { sheetPane } from './sheet.js';
 // describes.
 
 const isTyping = (target) => (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) && !/^(range|checkbox)$/.test(target.type)) || target.isContentEditable;
+
+// Whether what a key was pressed in moves by that key itself, as a slider and the edge of a list do.
+const movesBy = (target, key) => /^(Arrow|Page|Home$|End$)/.test(key) && Boolean(target.closest?.('input[type="range"], [role="separator"]'));
 
 // The reader, and one answer for each question put to it.
 function reader() {
@@ -75,6 +79,8 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
 
     const panes = new Map();
     let current = null;
+    // Goes to the board in 3D, or back from it, where there is one.
+    let openSolid = null;
     const colours = coloursOf(frame, () => { for (const pane of panes.values()) pane.repaint(); }, signal);
 
     // ---- full page, and keys ----
@@ -90,13 +96,27 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
     decorate(full.node, icons.tools.full, 'F');
     if (fullPage) tools.append(full.node);
     const isFull = () => frame.classList.contains('is-fullpage');
-    document.addEventListener('keydown', (event) => {
-        if (isTyping(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
-        if (event.key !== 'Escape' && fullPage && !frame.matches(':hover') && !isFull()) return;
+    // What was last clicked doesn't keep the keys: a slider or a list of choices lets go of them once it was used. (Not
+    // of someone who uses it with the keyboard.)
+    let clicked = false;
+    frame.addEventListener('pointerdown', () => { clicked = true; }, { capture: true, signal });
+    frame.addEventListener('change', ({ target }) => { if (clicked && target.matches('select, input[type="range"]')) target.blur(); }, { signal });
+    const keys = () => {
         const pane = panes.get(current);
-        const did = event.key === 'Escape' ? pane?.escape() || (isFull() && (setFull(false), true))
-            : event.key.toLowerCase() === 'm' && pane ? (pane.measure(), true)
-                : event.key.toLowerCase() === 'f' && fullPage && (setFull(!isFull()), true);
+        const measure = pane?.measure && (() => pane.measure());
+        return {
+            ...(measure && { M: measure, 'Ctrl+Shift+M': measure }),
+            ...(fullPage && { F: () => setFull(!isFull()) }),
+            ...(openSolid && current !== 'schematic' && { 'Alt+3': openSolid }),
+            ...pane?.keys,
+        };
+    };
+    document.addEventListener('keydown', (event) => {
+        clicked = false;
+        if (isTyping(event.target) || movesBy(event.target, event.key)) return;
+        const isEscape = event.key === 'Escape';
+        if (!isEscape && fullPage && !frame.matches(':hover') && !isFull()) return;
+        const did = isEscape ? !event.repeat && (panes.get(current)?.escape() || (isFull() && (setFull(false), true))) : press(event, keys());
         if (!did) return;
         event.preventDefault();
         event.stopPropagation();
@@ -153,11 +173,12 @@ export function mountBoard(host, { load, what, view = 'board', icons: given, ful
         }
         if (names.length > 1) {
             for (const name of names) {
-                const tab = toggle(make[name][0], `Show the ${{ board: 'board', solid: 'board in 3D', schematic: 'schematic' }[name]}`, () => open(name));
+                const tab = toggle(make[name][0], `Show the ${{ board: 'board', solid: 'board in 3D (Alt+3)', schematic: 'schematic' }[name]}`, () => open(name));
                 tabs.set(name, tab);
                 switcher.append(tab.node);
             }
         }
+        if (make.solid) openSolid = () => open(current === 'solid' ? 'board' : 'solid');
         tools.prepend(switcher);
         await open(view in make ? view : names[0]);
         if (!bom || !hasBoard || gone) return;

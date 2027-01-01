@@ -27,6 +27,9 @@ import { schematicNets, type SheetNets } from "./nets";
 import { unescape_string } from "./kicad/common";
 import { boardVersion, KICAD6_BOARD, upgradeBoard } from "./legacy";
 import type { ViewLayer } from "./viewers/base/view-layers";
+import type { ViewLayerSet } from "./viewers/base/view-layers";
+import type { BaseTheme } from "./kicad";
+import type { EmbeddedFile } from "./kicad/common";
 import type {
     Board,
     BoardLayer,
@@ -288,7 +291,61 @@ const BARRED = {
     footprints: "footprints",
 } as const;
 
-function readBoard(pcb: KicadPCB, title: string): Board {
+// The drawing sheet around a board or schematic: the one its project or the file itself names, or KiCad's own where
+// it names none, or one that isn't there or can't be read.
+export type FrameOf = (
+    what: "board" | "schematic",
+    embedded: EmbeddedFile[],
+) => string | null;
+
+function drawingSheet(
+    frame: string | null,
+    document: KicadPCB | KicadSch,
+    place: DrawingSheet["place"],
+) {
+    let sheet: DrawingSheet | null = null;
+    try {
+        if (frame) sheet = new DrawingSheet(frame);
+    } catch (e) {
+        console.warn("drawing sheet", e);
+    }
+    sheet ??= DrawingSheet.default();
+    sheet.document = document;
+    sheet.place = place;
+    return sheet;
+}
+
+const versionOf = (doc: { generator_version?: string }) =>
+    `KiCad ${doc.generator_version ?? ""}`.trim();
+
+// The page a board is drawn on, with its border and title block.
+function readPage(
+    pcb: KicadPCB,
+    frame: string | null,
+    gfx: Recorder,
+    layers: ViewLayerSet,
+    colours: BaseTheme,
+): Board["page"] {
+    const { width, height } = pcb.paper ?? {};
+    if (!width || !height) return undefined;
+    const shapes: Shape[] = [];
+    const sheet = drawingSheet(frame, pcb, {
+        number: "1",
+        count: "1",
+        path: "",
+        version: versionOf(pcb),
+    });
+    gfx.sink = ({ shape }) => shapes.push(shape);
+    // (Without the edge of the paper, which the viewer draws in a colour of its own.)
+    new DrawingSheetPainter(gfx, layers, colours).paint({
+        *items() {
+            yield* sheet.drawings;
+        },
+    });
+    return { width, height, shapes };
+}
+
+function readBoard(pcb: KicadPCB, title: string, frame: string | null): Board {
     const gfx = new Recorder();
     const layerSet = new BoardLayerSet(pcb, theme.board);
     const painter = new TaggingBoardPainter(gfx, layerSet, theme.board);
@@ -586,8 +643,11 @@ function readBoard(pcb: KicadPCB, title: string): Board {
     if (!Number.isFinite(bounds.minX))
         for (const item of items) growShape(bounds, item.shape);
 
+    const origin = pcb.setup?.grid_origin;
     return {
         title,
+        page: readPage(pcb, frame, gfx, layerSet, theme.board),
+        ...(origin && { grid: { x: origin.x, y: origin.y } }),
         layers,
         items,
         holes,
@@ -647,6 +707,7 @@ function readSheet(
     sheetPath: string,
     name: string,
     parent: number,
+    frame: string | null,
     place: DrawingSheet["place"],
     nets?: SheetNets,
 ): { sheet: Sheet; children: { path: string; link: SheetLink }[] } {
@@ -722,16 +783,12 @@ function readSheet(
         gfx.end_layer();
     }
 
-    const drawingSheet = DrawingSheet.default();
-    drawingSheet.document = sch;
-    drawingSheet.place = place;
+    const border = drawingSheet(frame, sch, place);
     current = ":DrawingSheet";
     const sheetLayer = layerSet.by_name(":DrawingSheet");
     if (sheetLayer) {
         const before = shapes.length;
-        new DrawingSheetPainter(gfx, layerSet, theme.schematic).paint(
-            drawingSheet,
-        );
+        new DrawingSheetPainter(gfx, layerSet, theme.schematic).paint(border);
         for (let i = before; i < shapes.length; i++) shapes[i]!.role = "frame";
     }
 
@@ -805,6 +862,7 @@ class MemoryFileSystem implements IFileSystem {
 async function readSchematic(
     project: Project,
     title: string,
+    frameOf: FrameOf,
 ): Promise<Schematic | null> {
     const pages = [...project.pages()].filter((p) => p.type === "schematic");
     if (pages.length === 0) return null;
@@ -845,6 +903,10 @@ async function readSchematic(
         console.warn("schematic nets", e);
     }
 
+    const frame = frameOf(
+        "schematic",
+        docs.flatMap((p) => (p.document as KicadSch).embedded_files ?? []),
+    );
     for (const page of docs) {
         const doc = page.document as KicadSch;
         const parent = parentOf.get(page.sheet_path) ?? -1;
@@ -853,11 +915,12 @@ async function readSchematic(
             page.sheet_path,
             page === root ? "Root" : (page.name ?? page.filename),
             parent,
+            frame,
             {
                 number: page.page || String(docs.indexOf(page) + 1),
                 count: String(docs.length),
                 path: `/${namesOf(page).join("/")}`,
-                version: `KiCad ${doc.generator_version ?? ""}`.trim(),
+                version: versionOf(doc),
             },
             connected?.sheets[docs.indexOf(page)],
         );
@@ -890,6 +953,8 @@ async function readSchematic(
 
 export async function extractKiCad(
     sources: { name: string; text: string }[],
+    frameOf: FrameOf = () => null,
+    variables: Record<string, string> = {},
 ): Promise<Design> {
     const files = new Map(
         sources.map((s) => {
@@ -906,14 +971,15 @@ export async function extractKiCad(
     );
     const project = new Project();
     await project.load(new MemoryFileSystem(files));
+    project.settings.text_variables = variables;
     const pcb = [...project.boards()][0];
     const title = (pcb?.filename ?? sources[0]?.name ?? "Design").replace(
         /\.kicad_(pcb|sch|pro)$/,
         "",
     );
     return {
-        board: pcb ? readBoard(pcb, title) : null,
-        schematic: await readSchematic(project, title),
+        board: pcb ? readBoard(pcb, title, frameOf("board", pcb.embedded_files)) : null,
+        schematic: await readSchematic(project, title, frameOf),
     };
 }
 

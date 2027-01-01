@@ -103,3 +103,13 @@ export function layerTitle(layer) {
     if (inner) return `Inner ${inner[1]}`;
     return TITLES[layer.name] ?? layer.name;
 }
+
+// The copper layer after `top` in the list, or with `by` -1 the one before, round and round past those that don't
+// count (`counts(k)`). From any other layer it is the board's far side, or its near one. Gives `top` where there is none.
+export function nextCopper(layers, top, by, counts = () => true) {
+    const copper = listOrder(layers).filter((k) => layers[k].kind === 'copper' && (k === top || counts(k)));
+    if (!copper.length) return top;
+    const at = copper.indexOf(top);
+    if (at < 0) return copper.at(by > 0 ? -1 : 0);
+    return copper[(at + by + copper.length) % copper.length];
+}

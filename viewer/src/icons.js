@@ -69,6 +69,9 @@ const faces = (...shades) => ['M8 1.8 13.5 4.9 8 8 2.5 4.9z', 'M2.5 4.9 8 8v6.2l
     .map((d, k) => `<path d="${d}" fill="currentColor" opacity="${shades[k]}"/>`).join('');
 const drawn = (d, extra = '') => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" ${extra}/>`;
 
+// A stack of layers, with the top one filled and those under it as solid as said.
+const layers = (under) => SVG(`<path d="M8 2l6 3-6 3-6-3z" fill="currentColor" fill-opacity=".45"/>${drawn('M8 2l6 3-6 3-6-3z', 'stroke-linecap="round"')}${under ? drawn('M2 8l6 3 6-3M2 11l6 3 6-3', `stroke-linecap="round" opacity="${under}"`) : ''}`);
+
 const tools = {
     edges: SVG(faces(0.15, 0.35, 0.55) + drawn(CUBE.outline + CUBE.front)),
     shaded: SVG(faces(0.4, 0.65, 0.95)),
@@ -92,6 +95,11 @@ const tools = {
     list: line('M5.5 4h8M5.5 8h8M5.5 12h8', '<circle cx="2.8" cy="4" r=".9" fill="currentColor"/><circle cx="2.8" cy="8" r=".9" fill="currentColor"/><circle cx="2.8" cy="12" r=".9" fill="currentColor"/>'),
     measure: line('M2 10.5 10.5 2 14 5.5 5.5 14zM4.6 8 6 9.4M6.7 5.8 8.8 7.9M8.9 3.7l1.4 1.4'),
     fills: SVG('<path d="M2.5 2.5h11v11h-11z" fill="currentColor" opacity=".45"/>' + drawn('M2.5 2.5h11v11h-11z') + '<circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
+    grid: SVG([3, 8, 13].flatMap((y) => [3, 8, 13].map((x) => `<circle cx="${x}" cy="${y}" r="1.15" fill="currentColor"/>`)).join('')),
+    // What becomes of the layers under the active one: as they are, dimmed, or gone.
+    layersNormal: layers(1),
+    layersDim: layers(0.35),
+    layersHide: layers(0),
     capture: line('M2.5 5.5h2.2l1.2-1.8h4.2l1.2 1.8h2.2v7h-11z', '<circle cx="8" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
 };
 
