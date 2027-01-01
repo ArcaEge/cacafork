@@ -19,8 +19,10 @@ export function unfold(row) {
     }
 }
 
-// The rows of the parts list, drawn with a set of icons.
-export function treeEntries(icons) {
+// The rows of the parts list, drawn with a set of icons. `switched(row, object,
+// was, onChange)` is told when a row's own switch was pressed: how it was before, and
+// an `object` whose `visible` also keeps the row right.
+export function treeEntries(icons, { switched = () => {} } = {}) {
     // One entry: a caret when it has children, a switch when it can
     // be shown and hidden, its icon and its name. Returns the entry and the list
     // its children go in.
@@ -40,7 +42,13 @@ export function treeEntries(icons) {
                 bulb.setAttribute('aria-label', bulb.title);
                 item.classList.toggle('is-off', !object.visible);
             };
-            bulb.addEventListener('click', () => { object.visible = !object.visible; sync(); onChange(); });
+            bulb.addEventListener('click', () => {
+                const was = object.visible;
+                object.visible = !was;
+                sync();
+                switched(row, { get visible() { return object.visible; }, set visible(on) { object.visible = on; sync(); } }, was, onChange);
+                onChange();
+            });
             sync();
             row.append(bulb);
         } else if (off) {

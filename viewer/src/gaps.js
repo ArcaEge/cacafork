@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { measure } from '@arcaege/unc';
-import { button, el } from './dom.js';
+import { button, decorate, el } from './dom.js';
 import { grouped, vector } from './text.js';
 
 // The gap check: how far apart parts are where they face each other, to see at a
@@ -197,7 +197,18 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
     for (const [name, value] of [['role', 'progressbar'], ['aria-valuemin', 0], ['aria-valuemax', 100], ['aria-label', 'Measuring the gaps']]) bar.setAttribute(name, value);
     bar.append(fill);
     const list = el('ul', 'cad-progress-aloud');
-    body.append(key, list);
+    // The labels can be in the way of what they are about.
+    let labelled = true;
+    const choice = decorate(el('button', 'cad-tool', 'Labels'), '', 'H');
+    choice.type = 'button';
+    const sayLabelled = () => {
+        choice.setAttribute('aria-pressed', String(labelled));
+        choice.title = `${labelled ? 'Hide' : 'Show'} the labels (H)`;
+    };
+    sayLabelled();
+    const toggleLabels = () => { labelled = !labelled; sayLabelled(); changed({}); };
+    choice.addEventListener('click', toggleLabels);
+    body.append(key, choice, list);
     panel.replaceChildren(head, bar, body);
 
     function clearView() {
@@ -291,8 +302,8 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
     // and make room for each other. Where there are too many for the view, those
     // that matter most stay, so that coming closer shows more of them.
     function place() {
-        labels.hidden = !tags.length;
-        if (!tags.length) return;
+        labels.hidden = !tags.length || !labelled;
+        if (labels.hidden) return;
         const { clientWidth: width, clientHeight: height } = stage;
         lines.setAttribute('viewBox', `0 0 ${width} ${height}`);
         const put = (mark, values) => { for (const [name, value] of Object.entries(values)) mark.setAttribute(name, value.toFixed(1)); };
@@ -434,6 +445,8 @@ export function gapCheck({ stage, panel, group, colours, bodies, isIn, partOf, t
             picked = yes ? pick(objects) : [];
             show();
         },
+        // Hides the labels, or shows them again. The colours stay.
+        toggleLabels,
         // Parts were clicked, which picks them, or lets one go that was. None is
         // a click beside them all, and lets all go.
         take(objects) {

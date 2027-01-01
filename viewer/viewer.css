@@ -607,6 +607,7 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-gap-progress-fill { height: 100%; background: var(--cad-pick-line); transition: transform 200ms ease-out; }
 .cad-root .cad-gap-progress[hidden] { display: none; }
 .cad-root .cad-gap-key { display: flex; justify-content: space-between; gap: calc(8 * var(--px)); margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: calc(11 * var(--px)); color: var(--cad-ink-2); }
+.cad-root .cad-gap-key + .cad-tool { margin-top: calc(6 * var(--px)); }
 
 /* The right-hand column under the view cube. The feature dialog and the
    measurements open at its bottom, stacked so they never cover the cube or

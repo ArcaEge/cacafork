@@ -37,7 +37,7 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last move of a part (or Reset), and Ctrl+Shift+Z or Ctrl+Y, which does it again. Showing and hiding isn't a move: V does that, and undoes it.
+The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last thing done: a move of a part, Reset, or something hidden or shown, with V, its switch or the buttons under the list. What was hidden in one go comes back in one go. Ctrl+Shift+Z or Ctrl+Y does it again. Isolating isn't among these: I does that, and undoes it. H shows and hides the labels while the tolerances are shown.
 
 ### Tolerances
 
@@ -57,6 +57,8 @@ Clicks in the view or in the browser choose what to look at, and a second click 
 - One part: only its gaps to all around it.
 - Two: only those two, brought closer, with a label at each side they face each other however far apart they are. A round side, such as a shaft in its hole, has its tightest and its widest where it is off its middle.
 - More: only those, up to 5 mm apart.
+
+Labels in the panel, or H, hides the labels and leaves the colours, and shows them again. Hidden, they stay so until the viewer is closed.
 
 A component counts as one part, with all that is in it. Shift in the browser takes a range. What is selected already, or measured on two parts, is what it starts with. A click beside the parts or Esc goes back to all of them, and Esc once more ends it.
 
