@@ -300,6 +300,7 @@ html.cad-locked { overflow: hidden; }
     animation: cad-progress-slide 1.4s ease-in-out infinite;
 }
 /* Only for screen readers. */
+.cad-root .cad-aloud,
 .cad-root .cad-progress-aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @keyframes cad-progress-show { from { opacity: 0; } }
@@ -398,7 +399,8 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-icon svg { width: calc(13 * var(--px)); height: calc(13 * var(--px)); }
 .cad-root .cad-menu-item .cad-label { flex: 1; }
 .cad-root .cad-tool kbd,
-.cad-root .cad-menu-item kbd {
+.cad-root .cad-menu-item kbd,
+.cad-root .cad-shortcuts kbd {
     display: inline-block;
     min-width: calc(15 * var(--px));
     padding: 0 calc(3 * var(--px));
@@ -719,6 +721,35 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-dialog-empty,
 .cad-root .cad-dialog-note { margin: calc(4 * var(--px)) 0 0; color: var(--cad-ink-2); }
 .cad-root .cad-dialog-note { margin-top: calc(8 * var(--px)); font-size: calc(11 * var(--px)); color: var(--cad-ink-3); }
+
+/* The list of keyboard shortcuts, in the middle and over all the rest. */
+.cad-root .cad-shortcuts {
+    position: absolute;
+    z-index: 7;
+    inset: calc(8 * var(--px));
+    box-sizing: border-box;
+    width: min(660 * var(--px), calc(100% - 16 * var(--px)));
+    height: fit-content;
+    max-height: calc(100% - 16 * var(--px));
+    margin: auto;
+    overscroll-behavior: contain;
+    background: var(--cad-panel-solid);
+    color: var(--cad-ink);
+}
+.cad-root .cad-shortcuts:focus { outline: 0; }
+.cad-root .cad-shortcuts .cad-dialog-head { position: sticky; z-index: 1; top: 0; }
+.cad-root .cad-shortcuts .cad-dialog-body { column-gap: calc(28 * var(--px)); padding-top: 0; }
+@container cad-stage (min-width: 641px) {
+    .cad-root .cad-shortcuts .cad-dialog-body { columns: 2; }
+}
+.cad-root .cad-shortcuts-group { break-inside: avoid; padding-top: calc(8 * var(--px)); }
+.cad-root .cad-shortcuts .cad-board-heading { margin-top: 0; color: var(--cad-ink); }
+.cad-root .cad-shortcuts .cad-param { align-items: baseline; }
+.cad-root .cad-shortcuts .cad-param dd { display: block; color: var(--cad-ink-3); text-align: right; }
+.cad-root .cad-shortcut { white-space: nowrap; }
+.cad-root .cad-shortcuts kbd { opacity: 1; font-size: calc(10.5 * var(--px)); }
+/* Its button is no use without a keyboard, though ? still opens it where a tablet has one. */
+@media (hover: none) { .cad-root .cad-shortcuts-open { display: none; } }
 
 /* Non-numeric settings. */
 .cad-root .cad-settings { margin-bottom: calc(4 * var(--px)); padding-bottom: calc(4 * var(--px)); border-bottom: 1px solid var(--cad-line-soft); }

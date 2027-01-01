@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { centreOf } from '../centre.js';
 import { decorate, el, showText } from '../dom.js';
 import { spaceMouse } from '../spacemouse/index.js';
-import { turner } from '../turn.js';
+import { turner, TURNING } from '../turn.js';
 import { buildBoard, FINISHES, MASKS } from './board3d.js';
 import { compileBoard } from './compile.js';
 import { modelPlaces, modelReader, modelShapes } from './models.js';
@@ -274,7 +274,11 @@ export function solidPane(host, { board, icons, models = {}, signal }) {
     return {
         tools,
         repaint: render,
-        keys: { V: toggleSelected, 'Ctrl+Z': past.undo, 'Ctrl+Shift+Z': past.redo, 'Ctrl+Y': past.redo, Home: view.fit },
+        keys: [
+            { title: 'View', keys: { Home: ['Fit the view', view.fit] } },
+            { title: 'Parts', keys: { V: ['Hide or show the selected', toggleSelected], 'Ctrl+Z': ['Undo', past.undo], 'Ctrl+Shift+Z': ['Redo', past.redo], 'Ctrl+Y': ['Redo', past.redo] } },
+        ],
+        mouse: { Click: ['Select a part'], ...TURNING },
         escape() {
             if (info.hidden) return false;
             close();

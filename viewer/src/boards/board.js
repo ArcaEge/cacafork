@@ -9,7 +9,7 @@ import { emptyBounds, hasArea, shapeBounds } from './model.js';
 import { describe, inOrder, mm, plural, ruler, searchList, tabbed, toggle } from './parts.js';
 import { BoardPicker, snapPoint } from './pick.js';
 import { BoardCanvas } from './render.js';
-import { space } from './space.js';
+import { MOVING, space } from './space.js';
 
 // A board, layer over layer: which show, and what is on them. It goes by how KiCad's
 // own editor does it: every layer shows, the active one is on top, filled areas are
@@ -415,33 +415,44 @@ export function boardPane(host, { board, measures = true, bySide = false, colour
         const k = board.layers.findIndex((layer, i) => layer.name === (side === 'top' ? 'F.Cu' : 'B.Cu') && drawn[i]);
         return k < 0 ? null : () => activate(k);
     };
+    const what = bySide ? 'side' : 'copper';
     const [near, far] = [copperOn('top'), copperOn('bottom')];
     const step = (by) => () => {
         const k = nextCopper(board.layers, top, by, (one) => visible[one] && drawn[one]);
         if (k >= 0) activate(k);
     };
     const onNear = () => (bySide ? !flipped : board.layers[top]?.name === 'F.Cu');
-    const keys = {
-        ...viewKeys(ground, grid),
-        'Ctrl+Home': () => ground.fit(true),
-        ...(near && { 'Page Up': near }),
-        ...(far && { 'Page Down': far }),
-        ...(near && far && { V: () => (onNear() ? far : near)() }),
-        ...(!bySide && { '+': step(1), '-': step(-1) }),
-        ...(nextWay && { H: nextWay }),
-        // The net under the pointer, and no net.
-        '`': () => {
-            const at = ground.under();
-            const pick = at && pickAt(at.x, at.y, at.view).pick;
-            const net = pick && (pick.net ?? board.items[pick.item]?.net ?? board.holes[pick.hole]?.net);
-            choose(typeof net === 'number' ? { net } : null);
-        },
-        '~': () => choose(null),
+    const light = () => {
+        const at = ground.under();
+        const pick = at && pickAt(at.x, at.y, at.view).pick;
+        const net = pick && (pick.net ?? board.items[pick.item]?.net ?? board.holes[pick.hole]?.net);
+        choose(typeof net === 'number' ? { net } : null);
     };
+    const keys = [
+        {
+            title: bySide ? 'Sides' : 'Layers',
+            keys: {
+                ...(near && { 'Page Up': [`Top ${what}`, near] }),
+                ...(far && { 'Page Down': [`Bottom ${what}`, far] }),
+                ...(near && far && { V: [`Between top and bottom ${what}`, () => (onNear() ? far : near)()] }),
+                ...(!bySide && { '+': ['Next copper layer', step(1)], '-': ['Copper layer before', step(-1)] }),
+                ...(nextWay && { H: ['Inactive layers: normal, dim or hide', nextWay] }),
+            },
+        },
+        viewKeys(ground, grid, ['Fit the view', () => ground.fit(true)]),
+        {
+            title: 'Nets',
+            keys: {
+                ...(board.nets.some(Boolean) && { '`': ['Light up the net under the pointer', light] }),
+                '~': ['Let go of what is lit up', () => choose(null)],
+            },
+        },
+    ];
 
     return {
         tools,
         keys,
+        mouse: { Click: ['Select what is there'], ...MOVING },
         summary: [
             plural(board.layers.filter((layer, k) => layer.kind === 'copper' && whole.layers[k].count).length, 'copper layer'),
             partRows.length && plural(partRows.length, 'part'),

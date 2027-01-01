@@ -13,6 +13,7 @@ import { bodyCount, exporter, FORMATS, saveFile, toExport } from './exports.js';
 import { fadeEdges } from './fade.js';
 import { gapCheck } from './gaps.js';
 import { iconSet } from './icons.js';
+import { doing, isAsking, keyOf, nameOf } from './keys.js';
 import { light } from './light.js';
 import { markup } from './markup.js';
 import { moves } from './moves.js';
@@ -26,6 +27,7 @@ import { progressLine } from './progress-line.js';
 import { rounding } from './round.js';
 import { cutFace } from './section.js';
 import { shading } from './shade.js';
+import { shortcuts } from './shortcuts.js';
 import { spaceMouse } from './spacemouse/index.js';
 import { isOver } from './spacemouse/view.js';
 import { speedMenu } from './speed.js';
@@ -33,7 +35,7 @@ import { partAt, surfacesOn } from './surfaces.js';
 import { byNumber, describeCurve, grouped, lengthText, plain, vector } from './text.js';
 import { onScreen, themeOf } from './theme.js';
 import { treeEntries } from './tree.js';
-import { turner } from './turn.js';
+import { turner, TURNING } from './turn.js';
 import { steps, shownStep } from './steps.js';
 import { standing, upLabel, waysUp } from './up.js';
 
@@ -125,8 +127,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
         fullButton.setAttribute('aria-pressed', String(on));
     };
     fullButton.addEventListener('click', () => setFull(!frame.classList.contains('is-fullpage')));
-    // F toggles full page while the pointer is over the viewer, or while
-    // keyboard focus is in it, so it never fires for a key typed elsewhere
+    // The keys work while the pointer is over the viewer, or while
+    // keyboard focus is in it, so that none fires for a key typed elsewhere
     // on the page. Focus left behind by a click doesn't count (until Tab
     // moves it): after clicking Fit and moving away, S should still skip.
     let clicked = false;
@@ -134,13 +136,37 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     document.addEventListener('keydown', (event) => { if (event.key === 'Tab') clicked = false; }, { capture: true, signal: stop.signal });
     const viewerKeys = () => !fullPage || frame.matches(':hover') || frame.classList.contains('is-fullpage')
         || (!clicked && frame.contains(document.activeElement));
+    // The design's own keys, once it is there, and what only the list of
+    // shortcuts has: the timeline's keys, and the mouse.
+    let designKeys = [];
+    const others = { timeline: null, mouse: [] };
+    const viewerGroup = {
+        title: 'Viewer',
+        keys: {
+            ...(fullPage && { F: ['Full page', () => setFull(!frame.classList.contains('is-fullpage'))] }),
+            Esc: [fullPage ? 'Close or let go, then leave full page' : 'Close or let go'],
+            '?': ['Show or hide this list'],
+        },
+    };
+    const help = shortcuts({ stage, icon: icons.tools.keyboard, signal: stop.signal, groups: () => [...designKeys, others.timeline, viewerGroup, ...others.mouse].filter(Boolean) });
+    fullButton.after(help.opener);
     document.addEventListener('keydown', (event) => {
-        if (!fullPage || event.key.toLowerCase() !== 'f' || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
         if (isTyping(event.target)) return;
-        if (!viewerKeys()) return;
+        if (isAsking(event)) {
+            if (!help.on && !viewerKeys()) return;
+            if (!event.repeat) help.toggle();
+        } else {
+            if (event.altKey || !viewerKeys()) return;
+            const ctrl = event.metaKey || event.ctrlKey;
+            if (event.repeat && !ctrl) return;
+            // (Shift makes no difference to a letter alone.)
+            const does = doing([...designKeys, viewerGroup], ctrl ? keyOf(event) : event.key.toUpperCase());
+            // (One with nothing to do just then leaves the press to the page.)
+            if (!does || does() === false) return;
+        }
+        // Taken before any keys of the page around the viewer.
         event.preventDefault();
         event.stopPropagation();
-        setFull(!frame.classList.contains('is-fullpage'));
     }, { capture: true, signal: stop.signal });
     escapes.push(() => {
         if (!frame.classList.contains('is-fullpage')) return false;
@@ -149,6 +175,8 @@ export function mount(host, { open, app = FUSION, icons: given, fullPage = true,
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape' || isTyping(event.target)) return;
+        // (The list of shortcuts is over all the rest.)
+        if (help.close()) { event.preventDefault(); event.stopPropagation(); return; }
         for (let k = escapes.length - 1; k >= 0; k--) {
             if (escapes[k]()) { event.preventDefault(); event.stopPropagation(); return; }
         }
@@ -2938,52 +2966,57 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             return true;
         });
 
-        // What Ctrl (or Cmd) does with a key, as in other programs, while the
-        // pointer is over the viewer: A selects every body that is shown, Z
-        // takes back the last move of a part or the last thing hidden or shown,
-        // and Shift+Z or Y does it again. Whether it was one of them.
-        function withCtrl(key, shift) {
-            if (key === 'a' && !shift) {
-                // The gap check takes all of them when none is picked.
-                if (gaps.on) { gaps.back(); return true; }
-                const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
-                viewLast = false;
-                chosen.take([...new Set(shown.map(rowOf))]);
-                return true;
-            }
-            if (key !== 'z' && (key !== 'y' || shift)) return false;
-            // (Not under a drag that is going on.)
-            if (!gizmo.dragging) { if (key === 'y' || shift) past.redo(); else past.undo(); }
+        // The keys, which work while the pointer is over the viewer.
+        function selectAll() {
+            // The gap check takes all of them when none is picked.
+            if (gaps.on) { gaps.back(); return; }
+            const shown = [...everyBody, ...earlier].map(({ object }) => object).filter((object) => isShown(object) && within(object));
+            viewLast = false;
+            chosen.take([...new Set(shown.map(rowOf))]);
+        }
+        function toggleChosen() {
+            // When the view was clicked after the browser, what was
+            // clicked there stands for the body it is on. Its marks go, as
+            // they would float in the air, and the body stays chosen so V
+            // shows it again.
+            const clicked = viewLast ? [...new Set(picks.map(({ object }) => rowOf(object.parent)).filter(Boolean))] : [];
+            if (!chosen.toggle(clicked.length ? clicked : undefined)) return false;
+            if (clicked.length) setPicks([]);
             return true;
         }
-
-        // G, H, S, O, E, I and V, like F, while the pointer is over the viewer.
-        document.addEventListener('keydown', (event) => {
-            if (event.altKey || isTyping(event.target) || !viewerKeys()) return;
-            const key = event.key.toLowerCase();
-            if (event.metaKey || event.ctrlKey) {
-                if (!withCtrl(key, event.shiftKey)) return;
-            } else if (event.repeat) return;
-            else if (key === 'g' && measure.clearances) setGaps(!gaps.on);
-            else if (key === 'h' && gaps.on) gaps.toggleLabels();
-            else if (key === 's') setSection(!cut.plane);
-            else if (key === 'o') setOverhang(!overhang.on);
-            else if (key === 'i' && (selected || isolated)) setIsolate(!isolated);
-            else if (key === 'e') setExplode(!explode.on);
-            else if (key === 'v') {
-                // When the view was clicked after the browser, what was
-                // clicked there stands for the body it is on. Its marks go, as
-                // they would float in the air, and the body stays chosen so V
-                // shows it again.
-                const clicked = viewLast ? [...new Set(picks.map(({ object }) => rowOf(object.parent)).filter(Boolean))] : [];
-                if (!chosen.toggle(clicked.length ? clicked : undefined)) return;
-                if (clicked.length) setPicks([]);
-            }
-            else return;
-            // Taken before any keys of the page around the viewer, as F is.
-            event.preventDefault();
-            event.stopPropagation();
-        }, { capture: true, signal: stop.signal });
+        // (Not under a drag that is going on.)
+        const undo = () => { if (!gizmo.dragging) past.undo(); };
+        const redo = () => { if (!gizmo.dragging) past.redo(); };
+        designKeys = [
+            {
+                title: 'Inspect',
+                keys: {
+                    ...(measure.clearances && {
+                        G: ['Tolerances', () => setGaps(!gaps.on)],
+                        H: ['Labels, while Tolerances is open', () => { if (!gaps.on) return false; gaps.toggleLabels(); return true; }],
+                    }),
+                    S: ['Section analysis', () => setSection(!cut.plane)],
+                    O: ['Overhangs', () => setOverhang(!overhang.on)],
+                    E: ['Exploded view', () => setExplode(!explode.on)],
+                },
+            },
+            {
+                title: 'Selection',
+                keys: {
+                    'Ctrl+A': ['Select all that is shown', selectAll],
+                    V: ['Hide or show the selected', toggleChosen],
+                    I: ['Isolate the selected, or show all', () => { if (!selected && !isolated) return false; setIsolate(!isolated); return true; }],
+                    'Ctrl+Z': ['Undo', undo],
+                    'Ctrl+Shift+Z': ['Redo', redo],
+                    'Ctrl+Y': ['Redo', redo],
+                },
+            },
+        ];
+        others.mouse = [
+            { title: 'Mouse', keys: { Click: ['Measure a face, an edge or a point'], 'Double click': ['Pick up a part to move'], ...TURNING } },
+            { title: `Mouse in the ${app.pane || 'Browser'} list`, keys: { 'Shift+Click': ['Select all from the last one to here'], 'Ctrl+Click': ['Add one, or take it out'] } },
+        ];
+        help.again();
 
         // The cube is drawn as big as the page has the rest (`--cad-scale`).
         let cubeSize = 0;
@@ -3540,10 +3573,20 @@ if (uOverhang > 0.5 && gl_FrontFacing) {
             cleanups.push(() => held.abort());
             if (event.currentTarget === strip) move(event);
         };
+        // What the keys do once the marker has them: the step each goes to.
+        const MARKER = {
+            Left: ['One step back', () => at - 1],
+            Right: ['One step forward', () => at + 1],
+            Home: ['To the start', () => 0],
+            End: ['To the end', () => total],
+        };
+        others.timeline = { title: 'Timeline, after a click on its marker', keys: MARKER };
+        if (player) others.mouse[0].keys['Right click'] = ['Play speed, on the play button'];
+        help.again();
         marker.addEventListener('pointerdown', drag);
         strip.addEventListener('pointerdown', drag);
         marker.addEventListener('keydown', (event) => {
-            const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: total }[event.key];
+            const to = MARKER[nameOf(event.key)]?.[1]();
             if (to === undefined) return;
             event.preventDefault();
             event.stopPropagation();

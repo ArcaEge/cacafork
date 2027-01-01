@@ -811,6 +811,30 @@ describe('the look', () => {
         assert.equal(await page.locator('.cad-timeline').isVisible(), true);
         await page.context().close();
     });
+    test('? lists the keys, and Esc closes that alone', async () => {
+        const page = await visit();
+        await page.setInputFiles('#files', 'test/pictures/bracket.FCStd');
+        await drawn(page);
+        await page.locator('.cad-marker').waitFor();
+        const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        const section = page.locator('[data-cad-section-panel]');
+        await page.keyboard.press('s');
+        await section.waitFor();
+        await page.keyboard.press('Shift+?');
+        await list.waitFor();
+        assert.match(await list.textContent(), /Section analysisS/);
+        assert.match(await list.textContent(), /One step back/);
+        await picture(page, 'shortcuts');
+        await page.keyboard.press('Escape');
+        await list.waitFor({ state: 'hidden' });
+        assert.equal(await section.isVisible(), true);
+        // Nor does a click in the view do more.
+        await page.keyboard.press('Shift+?');
+        await page.locator('.cad-stage > canvas').click({ position: { x: 640, y: 20 }, force: true });
+        await list.waitFor({ state: 'hidden' });
+        assert.equal(await section.isVisible(), true);
+        await page.context().close();
+    });
     test('the history note floats in the corner and moves nothing', async () => {
         for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
             const page = await visit(home, { viewport });

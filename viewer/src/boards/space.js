@@ -20,6 +20,14 @@ const EASE = 180;
 const KEY_ZOOM = 1.5;
 const KEY_PAN = 0.1;
 
+// What the mouse does to the view, for the list of shortcuts (../shortcuts.js).
+export const MOVING = {
+    Drag: ['Move the view, with any button'],
+    Wheel: ['Zoom'],
+    'Shift+Wheel': ['Move sideways'],
+    'Shift+Right click': ["The browser's own menu"],
+};
+
 /** How much of a view this wide to leave to the list at its side: none where little would be left. */
 export function roomFor({ offsetWidth }, whole) {
     return offsetWidth && (offsetWidth < whole * 0.45 || whole - offsetWidth >= 360) ? offsetWidth + 8 : 0;

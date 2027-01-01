@@ -37,7 +37,7 @@ In the browser, Shift with a click selects every body and component from the las
 
 Export, in the toolbar and under several selected, saves bodies as STEP, IGES, Parasolid, SolidWorks, Fusion, FreeCAD, Rhino, SolidCraft, OpenUSD, 3MF or STL (all but the last two need unc 0.2.0): those selected (a component stands for what is shown in it), or all that is shown when nothing is. Rolled back, it saves them as they are at the marker. Parts that were dragged or exploded are saved where the design has them. The button is there when the design has `export()`, which unc 0.1.9 and later give every design with bodies.
 
-The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last thing done: a move of a part, Reset, or something hidden or shown, with V, its switch or the buttons under the list. What was hidden in one go comes back in one go. Ctrl+Shift+Z or Ctrl+Y does it again. Isolating isn't among these: I does that, and undoes it. H shows and hides the labels while the tolerances are shown.
+The keys G, S, O, E, I, V and F (tolerances, section, overhangs, exploded, isolate, show or hide the selected, full page) work while the pointer is over the viewer. The viewer hears them before the page does. So do Ctrl (or Cmd) with A, which selects every body that is shown, Ctrl+Z, which takes back the last thing done: a move of a part, Reset, or something hidden or shown, with V, its switch or the buttons under the list. What was hidden in one go comes back in one go. Ctrl+Shift+Z or Ctrl+Y does it again. Isolating isn't among these: I does that, and undoes it. H shows and hides the labels while the tolerances are shown. The keys work too while the keyboard is in the viewer, and Esc closes or lets go of one thing at a time, and then leaves full page, wherever the pointer is.
 
 ### Tolerances
 
@@ -70,7 +70,7 @@ This is the gap as it is drawn in the file: it knows nothing of the tolerances o
 
 Dragging turns the design around the point under the pointer, which stays there, as in Onshape. A drag that starts past the design turns it around the middle of what is shown, or, up close, of the part of it in view. The view cube does too. The view doesn't jump when a new point is chosen. To turn something around a point, start the drag on it.
 
-It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step.
+It turns about its own up axis and the screen's horizontal, over the top and on until it is upside down. The right button, or Shift, Ctrl or Cmd with a drag, moves it, and the wheel zooms, 8% a step. So does a drag with the middle button.
 
 With Alt (Option on a Mac) held it turns freely, about the screen's own axes, as a SpaceMouse turns it. Going round in small circles rolls it. Pressing Alt in the middle of a drag works too, and the drag then stays free until the button is let go. The next drag without Alt takes the tilt out again, a little at a time, to the nearer of upright and upside down. Dragging the view cube does the same as dragging the design. A press on one of its sides, Fit and the home view stand the design up, while its arrows leave it upside down.
 
@@ -79,6 +79,8 @@ All of this goes for circuit boards in 3D too. Some Linux desktops move the whol
 ### Playing the history
 
 The play button goes through the timeline a step at a time, and a right click on it (or a long press) sets how fast, from 0.5× to 32×. Up to 4× every step is shown, and one that takes long to work out is waited for. Faster than that, steps are passed over where showing them all would hold it up. It always ends on the last one.
+
+Once the marker was clicked, or Tab has reached it, ← and → go a step back or on, and Home and End to either end.
 
 ### SpaceMouse
 
@@ -160,7 +162,7 @@ Where things overlap, a click picks the smallest. An interactive BOM shows one s
 
 A schematic's sheets are a tree, each under the one it is placed on. The arrow beside a sheet folds away what is under it, and going to a sheet inside opens it again.
 
-The left, the middle and the right button all drag the view, and the wheel zooms. Shift with a right click still opens the browser's menu. These keys work while the pointer is over the viewer. But for the last three rows they are KiCad's own:
+The left, the middle and the right button all drag the view, and the wheel zooms, or with Shift moves it sideways. Shift with a right click still opens the browser's menu. These keys work while the pointer is over the viewer. But for the last three rows they are KiCad's own:
 
 | Key | Board | Schematic |
 | --- | --- | --- |
@@ -180,9 +182,9 @@ The left, the middle and the right button all drag the view, and the wheel zooms
 | Alt+3 | the board in 3D, and back | |
 | M | measure. (In KiCad it moves things) | the same |
 | F | full page. (In KiCad it flips things) | the same |
-| Esc | let go of what is selected or measured | the same |
+| Esc | let go of what is selected or measured, then leave full page | the same |
 
-In 3D, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for.
+In 3D, V hides the selected part and shows it again, Ctrl+Z takes that back, Ctrl+Shift+Z or Ctrl+Y does it again, and Home fits the view. An interactive BOM and Gerbers have the board's keys as far as they have what those are for, so a BOM has no M, and its Page Up, Page Down and V change sides.
 
 In 3D, a KiCad board's parts are drawn from the STEP or VRML models it names, out of the files it came with. Pass `partModels: { open, library, credit }` for the rest: `open(bytes, name, { signal })` gives what `unc.open` does, for models kept inside the board's file; `library({ name, version }, signal)` gives the bytes of a model that comes with KiCad, such as `Resistor_SMD.3dshapes/R_0603_1608Metric.step`, or null; and `credit` is a line to show when any of those is drawn. A part with no model to be found is a box from its outline.
 
@@ -195,6 +197,12 @@ An entry's `size` can be `null` if you don't know it, and `bytes()` can download
 A zip among the entries that unc didn't open with the rest is listed as a closed folder. Clicking it calls its `open()`, shows how far that is, and puts its files in the list, the search and the key files. A design can then use them for its linked parts. The `summary` changes with that, so read it again when `onFiles({ count, summary })`, another option, is called. `isArchive(entry)` says whether an entry is such a zip.
 
 `canPreview(entry)` and `kindOf(name)` say whether there is anything to show. A zip that isn't open has no preview.
+
+## Keyboard shortcuts
+
+? opens a list of the keys and mouse moves that work in the view that is open, and so does the keyboard button at the end of the toolbar. ? again, Esc or a click beside it closes it, and what is selected stays so. Like the other keys it works while the pointer is over the viewer, and not while someone types in a field. It is on whichever key the keyboard has it, with Shift or AltGr. On a Mac the list has Cmd and Option for Ctrl and Alt.
+
+The list is made from the keys themselves (`viewer/src/keys.js` says how they are kept), so a new key is given its words where it is given what it does. Text, pictures, sound and video have no keys of the viewer's, and no list.
 
 ## With no bundler
 

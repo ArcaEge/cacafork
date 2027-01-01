@@ -100,6 +100,7 @@ const tools = {
     layersNormal: layers(1),
     layersDim: layers(0.35),
     layersHide: layers(0),
+    keyboard: line('M1.5 4h13v8.5h-13zM4 6.7h.01M6.7 6.7h.01M9.3 6.7h.01M12 6.7h.01M5 9.9h6'),
     capture: line('M2.5 5.5h2.2l1.2-1.8h4.2l1.2 1.8h2.2v7h-11z', '<circle cx="8" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
 };
 

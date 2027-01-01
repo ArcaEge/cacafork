@@ -323,6 +323,27 @@ describe('circuit boards', () => {
         await done(page);
     });
 
+    test('? lists the keys of the view that is open', async () => {
+        const page = await visit(zip('blinky.zip', kicadProject()));
+        const list = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+        await page.keyboard.press('Shift+?');
+        await list.waitFor();
+        assert.match(await list.textContent(), /Top copperPage Up/);
+        const [box, stage] = [await list.boundingBox(), await page.locator('.cad-stage').boundingBox()];
+        assert.ok(box.x >= stage.x && box.y >= stage.y && box.x + box.width <= stage.x + stage.width && box.y + box.height <= stage.y + stage.height, JSON.stringify({ box, stage }));
+        await picture(page, 'shortcuts-board');
+        await page.keyboard.press('Alt+3');
+        await drawn(page);
+        assert.match(await list.textContent(), /Hide or show the selectedV/);
+        await page.keyboard.press('Escape');
+        await list.waitFor({ state: 'hidden' });
+        await page.getByRole('button', { name: 'Keyboard shortcuts' }).click();
+        await list.waitFor();
+        await page.keyboard.press('Shift+?');
+        await list.waitFor({ state: 'hidden' });
+        await done(page);
+    });
+
     test('on a phone, and following a change of theme', async () => {
         const page = await visit(zip('blinky.zip', kicadProject()), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
         await picture(page, 'board-phone');

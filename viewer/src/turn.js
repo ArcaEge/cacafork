@@ -28,6 +28,16 @@ const LEVEL = 250;
 
 const [X, Z] = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)];
 
+// What the mouse does to it, for the list of shortcuts (shortcuts.js).
+export const TURNING = {
+    Drag: ['Turn the view'],
+    'Alt+Drag': ['Turn it freely'],
+    'Right drag': ['Move the view'],
+    'Shift+Drag': ['Move the view'],
+    Wheel: ['Zoom'],
+    'Middle drag': ['Zoom'],
+};
+
 // Puts the camera round its target again, once it is turned.
 function follow(view) {
     const { camera, target } = view;
