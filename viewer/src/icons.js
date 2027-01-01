@@ -84,7 +84,7 @@ const tools = {
     fit: line('M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10'),
     projection: line('M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5 8 8l5.5-3M8 8v6'),
     up: line('M8 13.5v-11M4.5 6 8 2.5 11.5 6'),
-    display: SVG(ring(5.5, '<path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/>')),
+    display: line('M1.7 2.5h12.6v8.6H1.7zM8 11.1v2.4M5.2 13.5h5.6', '<path d="M8 4.3l2.6 1.3v2.6L8 9.5 5.4 8.2V5.6z" fill="currentColor"/>'),
     inspect: line('M10.2 10.2 14 14', '<circle cx="6.8" cy="6.8" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
     full: line('M2.5 6V2.5H6M2.5 2.5 6 6M10 2.5h3.5V6M13.5 2.5 10 6M13.5 10v3.5H10M13.5 13.5 10 10M6 13.5H2.5V10M2.5 13.5 6 10'),
     exit: line('M6 2.5V6H2.5M6 6 2.5 2.5M10 2.5V6h3.5M10 6l3.5-3.5M10 13.5V10h3.5M10 10l3.5 3.5M6 13.5V10H2.5M6 10l-3.5 3.5'),
@@ -100,7 +100,8 @@ const tools = {
     layersNormal: layers(1),
     layersDim: layers(0.35),
     layersHide: layers(0),
-    keyboard: line('M1.5 4h13v8.5h-13zM4 6.7h.01M6.7 6.7h.01M9.3 6.7h.01M12 6.7h.01M5 9.9h6'),
+    // (viewer.css fills it in while the list is open.)
+    keyboard: SVG(`<g fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path class="cad-key-fill" d="M1.5 4h13v8.5h-13z"/><path d="M1.5 4h13v8.5h-13z"/>${['M4 6.7h.01', 'M6.7 6.7h.01', 'M9.3 6.7h.01', 'M12 6.7h.01', 'M5 9.9h6'].map((d) => `<path class="cad-key" d="${d}"/>`).join('')}</g>`),
     capture: line('M2.5 5.5h2.2l1.2-1.8h4.2l1.2 1.8h2.2v7h-11z', '<circle cx="8" cy="9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/>'),
 };
 

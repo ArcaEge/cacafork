@@ -656,12 +656,15 @@ describe('the look', () => {
         await drawn(page);
         await picture(page, 'viewer-light');
         const before_ = await page.locator('.cad-cube canvas').evaluate((canvas) => canvas.toDataURL());
-        await page.selectOption('#theme', 'dark');
+        const theme = page.locator('#theme');
+        assert.equal(await theme.getAttribute('title'), 'Theme: auto (follows your system)');
+        await theme.click();
         await page.waitForTimeout(300);
         await picture(page, 'viewer-dark');
         assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.cad-tools .cad-tool')).color), 'rgb(233, 238, 242)');
         await page.reload();
-        assert.equal(await page.locator('#theme').inputValue(), 'dark');
+        assert.equal(await theme.getAttribute('title'), 'Theme: night');
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
         assert.ok(before_.length > 100);
         await page.context().close();
     });

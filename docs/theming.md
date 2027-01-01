@@ -87,6 +87,7 @@ To show another logo, pass it in `icons.exports`.
 A theme is one block in `site/src/themes.css`. To add one:
 
 1. Copy the `:root[data-theme="dark"]` block, give it a new name and change the values.
-2. Add an `<option>` with that name to the list in `site/index.html`.
+2. Add that name, and the word for its tooltip, to `THEMES` in `site/src/theme-choice.js`. The button in the bar goes through that list.
+3. Draw its icon in `site/src/style.css`, with rules for `[data-picked="<name>"]` beside those for day and night. Without them the button shows auto's icon.
 
 The page and the viewer both take their colours from it.

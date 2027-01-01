@@ -749,7 +749,17 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-shortcut { white-space: nowrap; }
 .cad-root .cad-shortcuts kbd { opacity: 1; font-size: calc(10.5 * var(--px)); }
 /* Its button is no use without a keyboard, though ? still opens it where a tablet has one. */
-@media (hover: none) { .cad-root .cad-shortcuts-open { display: none; } }
+@media (hover: none) and (pointer: coarse) { .cad-root .cad-shortcuts-open { display: none; } }
+/* Its icon fills in, from the bottom up, for as long as the list is open, with its keys cut
+   out of it. (Not only in the viewer: a page's own button can have it, and give the colour
+   it is on.) */
+.cad-key-fill { fill: currentColor; stroke: none; transform: scaleY(0); transform-origin: 8px 12.5px; }
+button[aria-expanded="true"] .cad-key-fill { transform: none; }
+button[aria-expanded="true"] .cad-key { stroke: var(--cad-key-cut, var(--cad-panel-solid, Canvas)); }
+@media (prefers-reduced-motion: no-preference) {
+    .cad-key-fill { transition: transform 260ms ease-in-out; }
+    .cad-key { transition: stroke 120ms ease 100ms; }
+}
 
 /* Non-numeric settings. */
 .cad-root .cad-settings { margin-bottom: calc(4 * var(--px)); padding-bottom: calc(4 * var(--px)); border-bottom: 1px solid var(--cad-line-soft); }
@@ -1077,6 +1087,8 @@ html.cad-locked { overflow: hidden; }
 .cad-root .cad-files-size { margin-left: auto; padding-left: calc(12 * var(--px)); font-size: calc(11 * var(--px)); color: var(--cad-ink-3); }
 
 .cad-root .cad-files-preview[hidden] { display: none; }
+/* (What the list of shortcuts is over.) */
+.cad-root .cad-file { position: relative; }
 .cad-root .cad-file-head {
     display: flex;
     align-items: baseline;
